@@ -113,15 +113,10 @@ async function updateWorkspace(db, key, action, viewer) {
   throw new ProductError('The product changed while saving. Refresh the workspace and try again.', 409);
 }
 
-export default {
+export const workspace = {
   async fetch(request, env) {
     const url = new URL(request.url);
     const method = request.method;
-    if (Object.hasOwn(routeTypes, url.pathname) && (method === 'GET' || method === 'HEAD')) {
-      return new Response(method === 'GET' ? assets[url.pathname] : null, {
-        headers: { ...headers, 'Content-Type': routeTypes[url.pathname] }
-      });
-    }
     const teamRoute = url.pathname === '/api/workspace/members';
     if (!teamRoute && url.pathname !== '/api/workspace') return json({ error: 'Page not found.' }, 404);
     if (!['GET', 'POST', 'PATCH'].includes(method)) return json({ error: 'Method not allowed.' }, 405);
@@ -156,3 +151,18 @@ export default {
     }
   }
 };
+
+export function createWorker(assets) {
+  return {
+    async fetch(request, env) {
+      const { pathname } = new URL(request.url);
+      const method = request.method;
+      if (Object.hasOwn(routeTypes, pathname) && (method === 'GET' || method === 'HEAD')) {
+        return new Response(method === 'GET' ? assets[pathname] : null, {
+          headers: { ...headers, 'Content-Type': routeTypes[pathname] }
+        });
+      }
+      return workspace.fetch(request, env);
+    }
+  };
+}

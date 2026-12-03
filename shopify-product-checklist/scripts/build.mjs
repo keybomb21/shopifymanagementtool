@@ -12,6 +12,6 @@ const assets = Object.fromEntries(await Promise.all(
 ));
 const worker = await readFile('server/worker.js', 'utf8');
 await mkdir('dist/server', { recursive: true });
-await writeFile('dist/server/index.js', 'const assets = ' + JSON.stringify(assets) + ';\n' + worker);
+await writeFile('dist/server/index.js', worker + '\nexport default createWorker(' + JSON.stringify(assets) + ');\n');
 await copyFile('web/products.js', 'dist/server/products.js');
 await copyFile('server/qa-team.js', 'dist/server/qa-team.js');
