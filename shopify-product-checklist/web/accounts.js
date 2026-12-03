@@ -71,7 +71,7 @@ function openPasswordReset(token, title, help) {
   showPasswordChange(title, help, password => requestAccount('/api/account/reset-password', 'POST', { token, password }));
 }
 
-// The welcome is shown only after registration and authenticated workspace setup.
+// The welcome is offered once per sign-in session during the first 30 days.
 function openMemberWelcome(viewer) {
   const dialog = select('#member-welcome-dialog');
   if (!viewer || dialog.open) return;
@@ -86,6 +86,7 @@ function openMemberWelcome(viewer) {
   select('#member-welcome-marketing').hidden = !admin && !assigned.includes('marketing');
   select('#member-welcome-admin').hidden = !admin;
   let busy = false;
+  let saveFailed = false;
   async function finish(openProfile = false) {
     if (busy || !dialog.open) return;
     busy = start.disabled = profile.disabled = true;
@@ -93,7 +94,8 @@ function openMemberWelcome(viewer) {
     try {
       await requestAccount('/api/account/welcome', 'POST', {});
     } catch (failure) {
-      showMessage(error, 'Your welcome preference could not be saved. You can retry or press Escape to continue.');
+      saveFailed = true;
+      showMessage(error, 'Your welcome preference could not be saved. Retry or press Escape to continue.');
       busy = start.disabled = profile.disabled = false;
       return;
     }
@@ -103,7 +105,13 @@ function openMemberWelcome(viewer) {
   }
   start.addEventListener('click', () => finish());
   profile.addEventListener('click', () => finish(true));
-  dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (!busy) {
+      if (saveFailed) dialog.close('unsaved');
+      else finish();
+    }
+  });
   dialog.showModal();
 }
 

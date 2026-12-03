@@ -197,10 +197,12 @@ async function startSession(db, account, status = 200, authenticatedAt = null) {
       AND (r.claimed_at IS NULL OR r.claimed_at <= ?)
       AND NOT EXISTS (SELECT 1 FROM shelfrelay_temporary_passwords WHERE account_id = a.id)`)
       .bind(digest, now + sessionDuration, account.id, authenticatedAt, now - resetGrantDuration);
+  await ensureWelcomeStorage(db);
   const [, , result] = await db.batch([
     db.prepare('DELETE FROM shelfrelay_sessions WHERE expires_at <= ?').bind(now),
     db.prepare('DELETE FROM shelfrelay_attempts WHERE expires_at <= ?').bind(now),
-    insert
+    insert,
+    startWelcomePeriod(db, account.id, digest, now)
   ]);
   if (result.meta.changes !== 1) throw new ProductError('Sign-in could not be completed. Please try again.', 401);
   await ensureRoles(db);
@@ -380,15 +382,45 @@ function setupIssues(env) {
   return issues;
 }
 
-// Welcome state is tied to an account, not a browser. Existing accounts do
-// not have a pending record; only newly registered members receive onboarding.
+// Preserve the original eligibility marker, including any pending legacy
+// welcomes. Keep an immutable first-login timestamp and dismiss per session.
+const welcomeDuration = 30 * day;
 async function ensureWelcomeStorage(db) {
-  await db.prepare('CREATE TABLE IF NOT EXISTS shelfrelay_member_welcome (account_id TEXT PRIMARY KEY REFERENCES shelfrelay_accounts(id))').run();
+  await db.batch([
+    db.prepare('CREATE TABLE IF NOT EXISTS shelfrelay_member_welcome (account_id TEXT PRIMARY KEY REFERENCES shelfrelay_accounts(id))'),
+    db.prepare('CREATE TABLE IF NOT EXISTS shelfrelay_welcome_periods (account_id TEXT PRIMARY KEY REFERENCES shelfrelay_accounts(id), first_login_at INTEGER NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS shelfrelay_welcome_dismissals (token_hash TEXT PRIMARY KEY REFERENCES shelfrelay_sessions(token_hash) ON DELETE CASCADE)')
+  ]);
 }
-async function welcomePending(db, viewer) {
-  if (!viewer) return false;
+function startWelcomePeriod(db, accountId, sessionKey, now) {
+  return db.prepare(`INSERT OR IGNORE INTO shelfrelay_welcome_periods (account_id, first_login_at)
+    SELECT w.account_id, MIN(s.expires_at) - ? FROM shelfrelay_member_welcome w
+    JOIN shelfrelay_sessions s ON s.account_id = w.account_id
+    WHERE w.account_id = ? AND EXISTS (SELECT 1 FROM shelfrelay_sessions current
+      WHERE current.token_hash = ? AND current.account_id = w.account_id AND current.expires_at > ?)
+    GROUP BY w.account_id`).bind(sessionDuration, accountId, sessionKey, now);
+}
+async function welcomePending(db, viewer, sessionKey, now = Date.now()) {
+  if (!viewer || !sessionKey) return false;
   await ensureWelcomeStorage(db);
-  return Boolean(await db.prepare('SELECT account_id FROM shelfrelay_member_welcome WHERE account_id = ?').bind(viewer.id).first());
+  // Legacy pending records have no creation date. Recover the earliest
+  // available session start without extending an already established period.
+  await startWelcomePeriod(db, viewer.id, sessionKey, now).run();
+  return Boolean(await db.prepare(`SELECT p.account_id FROM shelfrelay_welcome_periods p
+    JOIN shelfrelay_sessions s ON s.account_id = p.account_id
+    WHERE p.account_id = ? AND s.token_hash = ? AND s.expires_at > ?
+      AND p.first_login_at <= ? AND p.first_login_at + ? > ?
+      AND NOT EXISTS (SELECT 1 FROM shelfrelay_welcome_dismissals d WHERE d.token_hash = s.token_hash)`)
+    .bind(viewer.id, sessionKey, now, now, welcomeDuration, now).first());
+}
+async function dismissWelcome(db, viewer, sessionKey, now = Date.now()) {
+  await ensureWelcomeStorage(db);
+  if (!sessionKey) return;
+  await db.prepare(`INSERT OR IGNORE INTO shelfrelay_welcome_dismissals (token_hash)
+    SELECT s.token_hash FROM shelfrelay_sessions s JOIN shelfrelay_welcome_periods p ON p.account_id = s.account_id
+    WHERE s.token_hash = ? AND s.account_id = ? AND s.expires_at > ?
+      AND p.first_login_at <= ? AND p.first_login_at + ? > ?`)
+    .bind(sessionKey, viewer.id, now, now, welcomeDuration, now).run();
 }
 
 async function register(request, env, input, bootstrap) {
@@ -519,12 +551,11 @@ export async function accountRoute(request, env, path, readBody) {
     const needsSetup = !viewer && !await db.prepare('SELECT id FROM shelfrelay_accounts LIMIT 1').first();
     // Only return the names of missing or malformed settings before the first admin exists.
     const issues = needsSetup ? setupIssues(env) : [];
-    return { body: { viewer, welcomePending: await welcomePending(db, viewer), needsSetup, setupReady: needsSetup && issues.length === 0, setupIssues: issues } };
+    return { body: { viewer, welcomePending: await welcomePending(db, viewer, viewer ? await requestSessionKey(request) : null), needsSetup, setupReady: needsSetup && issues.length === 0, setupIssues: issues } };
   }
   if (path === '/api/account/welcome' && method === 'POST') {
     const viewer = requireAccount(await accountViewer(request, db));
-    await ensureWelcomeStorage(db);
-    await db.prepare('DELETE FROM shelfrelay_member_welcome WHERE account_id = ?').bind(viewer.id).run();
+    await dismissWelcome(db, viewer, await requestSessionKey(request));
     return { body: { ok: true } };
   }
   if (path === '/api/account/login' && method === 'POST') return login(request, env, await readBody(request, 16384));
