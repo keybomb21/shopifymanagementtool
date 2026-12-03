@@ -31,17 +31,22 @@ function password(input, registration = false) {
   return input;
 }
 
-function authConfigured(env) {
-  return /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(env.SUPABASE_URL ?? '') &&
-    /^sb_secret_[a-zA-Z0-9_-]+$/.test(env.SUPABASE_SECRET_KEY ?? '');
+function authSettings(env) {
+  const url = env.SUPABASE_URL?.trim() ?? '';
+  const key = env.SUPABASE_SECRET_KEY?.trim() ?? '';
+  return {
+    url: /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url) ? url : '',
+    key: /^sb_secret_[a-zA-Z0-9_-]+$/.test(key) ? key : ''
+  };
 }
 
 async function authRequest(env, path, body) {
-  if (!authConfigured(env)) throw new ProductError('The password provider has not been set up.', 503);
-  const url = new URL('/auth/v1/' + path, env.SUPABASE_URL);
+  const settings = authSettings(env);
+  if (!settings.url || !settings.key) throw new ProductError('The password provider has not been set up.', 503);
+  const url = new URL('/auth/v1/' + path, settings.url);
   const response = await fetch(url, {
     method: 'POST',
-    headers: { apikey: env.SUPABASE_SECRET_KEY, 'Content-Type': 'application/json' },
+    headers: { apikey: settings.key, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     redirect: 'manual',
     signal: AbortSignal.timeout(10000)
@@ -147,8 +152,14 @@ async function login(request, env, input) {
   return startSession(db, account);
 }
 
-function setupConfigured(env) {
-  return authConfigured(env) && Boolean(env.SHELFRELAY_SETUP_EMAIL && tokenPattern.test(env.SHELFRELAY_SETUP_CODE ?? ''));
+function setupIssues(env) {
+  const settings = authSettings(env);
+  const issues = [];
+  if (!settings.url) issues.push('SUPABASE_URL');
+  if (!settings.key) issues.push('SUPABASE_SECRET_KEY');
+  if (!emailPattern.test(env.SHELFRELAY_SETUP_EMAIL?.trim() ?? '')) issues.push('SHELFRELAY_SETUP_EMAIL');
+  if (!tokenPattern.test(env.SHELFRELAY_SETUP_CODE?.trim() ?? '')) issues.push('SHELFRELAY_SETUP_CODE');
+  return issues;
 }
 
 async function register(request, env, input, bootstrap) {
@@ -161,8 +172,8 @@ async function register(request, env, input, bootstrap) {
   const key = await hashToken(token);
   let invite;
   if (bootstrap) {
-    const ready = setupConfigured(env) && email === env.SHELFRELAY_SETUP_EMAIL.trim().toLowerCase() &&
-      crypto.subtle.timingSafeEqual(unhex(key), unhex(await hashToken(env.SHELFRELAY_SETUP_CODE)));
+    const ready = setupIssues(env).length === 0 && email === env.SHELFRELAY_SETUP_EMAIL.trim().toLowerCase() &&
+      crypto.subtle.timingSafeEqual(unhex(key), unhex(await hashToken(env.SHELFRELAY_SETUP_CODE.trim())));
     if (!ready || await db.prepare('SELECT id FROM shelfrelay_accounts LIMIT 1').first()) {
       throw new ProductError('The setup link is invalid or has already been used.', 403);
     }
@@ -233,7 +244,9 @@ export async function accountRoute(request, env, path, readBody) {
   if (path === '/api/account' && method === 'GET') {
     const viewer = await accountViewer(request, db);
     const needsSetup = !viewer && !await db.prepare('SELECT id FROM shelfrelay_accounts LIMIT 1').first();
-    return { body: { viewer, needsSetup, setupReady: needsSetup && setupConfigured(env) } };
+    // Only return the names of missing or malformed settings before the first admin exists.
+    const issues = needsSetup ? setupIssues(env) : [];
+    return { body: { viewer, needsSetup, setupReady: needsSetup && issues.length === 0, setupIssues: issues } };
   }
   if (path === '/api/account/login' && method === 'POST') return login(request, env, await readBody(request, 16384));
   if (path === '/api/account/register' && method === 'POST') return register(request, env, await readBody(request, 16384), false);

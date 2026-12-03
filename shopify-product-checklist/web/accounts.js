@@ -1,5 +1,11 @@
 const select = selector => document.querySelector(selector);
 const roles = { admin: 'Admin', 'product-manager': 'Product Manager' };
+const setupHints = {
+  SUPABASE_URL: 'Enter the project URL from your Supabase Connect dialog. It should look like https://your-project.supabase.co.',
+  SUPABASE_SECRET_KEY: 'Enter the secret key that starts with sb_secret_ from Supabase Project Settings → API Keys.',
+  SHELFRELAY_SETUP_EMAIL: 'Enter a valid email address for the first admin.',
+  SHELFRELAY_SETUP_CODE: 'Enter a 64-character setup code made up of digits and lowercase letters a–f.'
+};
 
 async function requestAccount(path, method = 'GET', body) {
   const response = await fetch(path, {
@@ -59,7 +65,17 @@ export async function openAccountWorkspace({ onSession, readBrowserProducts, onI
   const needsSetup = session.needsSetup;
   if (needsSetup && !session.setupReady) {
     title.textContent = 'Set up ShelfRelay';
-    help.textContent = 'Ask the workspace owner to configure the first admin account.';
+    help.textContent = 'Check these settings under Cloudflare → shelfrelay → Settings → Variables and Secrets.';
+    const list = document.createElement('ul');
+    for (const name of session.setupIssues ?? []) {
+      if (!Object.hasOwn(setupHints, name)) continue;
+      const item = document.createElement('li');
+      const label = document.createElement('strong');
+      label.textContent = name;
+      item.append(label, ' · ' + setupHints[name]);
+      list.append(item);
+    }
+    if (list.children.length) help.after(list);
     return;
   }
   const firstMode = needsSetup ? 'setup' : inviteCode ? 'register' : 'login';
