@@ -86,8 +86,12 @@ export const skuLimit = 1024;
 
 export function isProductUploader(product, viewer, labels) {
   const legacyName = ['romelie', 'stan', 'mikey'].includes(product.uploader) ? teamLabels[product.uploader] : '';
-  return Boolean(viewer && (product.uploader === viewer.id ||
-    (legacyName && (labels[viewer.id] ?? viewer.name)?.trim().toLowerCase() === legacyName.toLowerCase())));
+  if (!viewer) return false;
+  if (product.uploader === viewer.id) return true;
+  if (!legacyName) return false;
+  const viewerName = (labels[viewer.id] ?? viewer.name)?.trim().toLowerCase();
+  if (viewerName === legacyName.toLowerCase()) return true;
+  return product.uploader === 'mikey' && viewer.role === 'admin' && viewerName?.split(/\s+/)[0] === 'michael';
 }
 
 export function validProductId(id) {
@@ -116,7 +120,7 @@ export function normaliseProduct(product, labels = teamLabels) {
     })) : [];
   const status = Object.hasOwn(qaLabels, product.qaStatus) ? product.qaStatus : 'pending';
   const comment = typeof product.qaComment === 'string' ? product.qaComment.slice(0, noteLimit) : '';
-  if (!Array.isArray(product.qaHistory) && qaRevision) {
+  if (!history.length && (status !== 'pending' || (!Array.isArray(product.qaHistory) && qaRevision))) {
     history.push({ type: 'review', status, actor: person(product.qaReviewer || product.qaCheckedBy), at: 0, comment });
   }
 

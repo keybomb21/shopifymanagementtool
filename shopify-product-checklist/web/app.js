@@ -501,7 +501,11 @@ function renderQA() {
     if (scope === 'my-assigned') return assigned;
     if (scope === 'my-rework') return rework;
     if (scope === 'my-uploads') return uploaded;
-    if (scope === 'my-reviews') return [product.qaReviewer, product.qaCheckedBy].includes(workspaceViewer?.id);
+    if (scope === 'my-reviews') {
+      const viewerId = workspaceViewer?.id;
+      return [product.qaReviewer, product.qaCheckedBy].includes(viewerId) ||
+        product.qaHistory.some(entry => entry.type === 'review' && entry.actor === viewerId);
+    }
     return product.uploader === scope;
   });
   const counts = { all: matched.length, pending: 0, approved: 0, rework: 0, cancelled: 0 };
