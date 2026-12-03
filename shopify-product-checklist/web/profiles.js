@@ -90,6 +90,17 @@ function directoryCard(member) {
     bio.textContent = member.bio;
     entry.append(bio);
   }
+  const contacts = document.createElement('dl');
+  contacts.className = 'profile-directory-contacts';
+  for (const [label, address] of [['Contact email', member.contactEmail], ['Microsoft Teams email', member.teamsEmail]]) {
+    if (!address) continue;
+    const term = document.createElement('dt');
+    const value = document.createElement('dd');
+    term.textContent = label;
+    value.textContent = address;
+    contacts.append(term, value);
+  }
+  if (contacts.children.length) entry.append(contacts);
   if (member.timezone) {
     const schedule = document.createElement('p');
     schedule.className = 'profile-schedule';
@@ -181,8 +192,8 @@ export function connectProfiles({ request, onSave }) {
       zones.add(latest.timezone);
       timezone.add(new Option(latest.timezone.replaceAll('_', ' '), latest.timezone));
     }
-    for (const field of ['name', 'position', 'bio', 'timezone', 'shiftStart', 'shiftEnd']) {
-      form.elements.namedItem(field).value = latest[field];
+    for (const field of ['name', 'position', 'bio', 'contactEmail', 'teamsEmail', 'timezone', 'shiftStart', 'shiftEnd']) {
+      form.elements.namedItem(field).value = latest[field] ?? '';
     }
     for (const box of daysBox.querySelectorAll('input')) box.checked = latest.shiftDays.includes(box.value);
     email.textContent = latest.email;

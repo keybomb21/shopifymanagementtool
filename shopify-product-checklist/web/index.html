@@ -474,7 +474,21 @@
         <label class="field-label">About me
           <textarea class="field-control" name="bio" rows="3" maxlength="500"></textarea>
         </label>
-        <fieldset class="profile-schedule-fields">
+        <fieldset class="profile-section">
+          <legend>Contact information</legend>
+          <div class="profile-grid">
+            <label class="field-label">Contact email address
+              <input class="field-control" name="contactEmail" type="email" maxlength="254" autocomplete="email"
+                aria-describedby="profile-contacts-hint">
+            </label>
+            <label class="field-label">Microsoft Teams email
+              <input class="field-control" name="teamsEmail" type="email" maxlength="254" autocomplete="off"
+                aria-describedby="profile-contacts-hint">
+            </label>
+          </div>
+          <p class="profile-hint" id="profile-contacts-hint">Optional. These addresses appear in the Team Directory for signed-in members.</p>
+        </fieldset>
+        <fieldset class="profile-section">
           <legend>Shift schedule</legend>
           <div class="profile-zone-field">
             <label class="field-label" for="profile-timezone">Work timezone</label>

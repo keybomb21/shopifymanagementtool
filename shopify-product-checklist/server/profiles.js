@@ -3,6 +3,7 @@ import { ProductError, validProductId } from './products.js';
 const avatarBytes = 96 * 1024;
 const weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const timePattern = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 let storageReady = false;
 
 export function memberName(input) {
@@ -13,18 +14,25 @@ export function memberName(input) {
 
 export async function ensureProfileStorage(db) {
   if (storageReady) return;
-  await db.prepare(`CREATE TABLE IF NOT EXISTS shelfrelay_profiles (
-    account_id TEXT PRIMARY KEY NOT NULL REFERENCES shelfrelay_accounts(id),
-    original_name TEXT NOT NULL,
-    position TEXT NOT NULL DEFAULT '',
-    bio TEXT NOT NULL DEFAULT '',
-    timezone TEXT NOT NULL DEFAULT '',
-    shift_days TEXT NOT NULL DEFAULT '[]',
-    shift_start TEXT NOT NULL DEFAULT '',
-    shift_end TEXT NOT NULL DEFAULT '',
-    avatar TEXT,
-    avatar_version TEXT
-  )`).run();
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS shelfrelay_profiles (
+      account_id TEXT PRIMARY KEY NOT NULL REFERENCES shelfrelay_accounts(id),
+      original_name TEXT NOT NULL,
+      position TEXT NOT NULL DEFAULT '',
+      bio TEXT NOT NULL DEFAULT '',
+      timezone TEXT NOT NULL DEFAULT '',
+      shift_days TEXT NOT NULL DEFAULT '[]',
+      shift_start TEXT NOT NULL DEFAULT '',
+      shift_end TEXT NOT NULL DEFAULT '',
+      avatar TEXT,
+      avatar_version TEXT
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS shelfrelay_profile_contacts (
+      account_id TEXT PRIMARY KEY NOT NULL REFERENCES shelfrelay_profiles(account_id),
+      contact_email TEXT,
+      teams_email TEXT
+    )`)
+  ]);
   storageReady = true;
 }
 
@@ -33,6 +41,12 @@ function optionalText(input, field, maxLength) {
     throw new ProductError(field + ' must be ' + maxLength + ' characters or fewer.');
   }
   return input.trim();
+}
+
+function optionalEmail(input, field) {
+  const value = optionalText(input, field, 254);
+  if (value && !emailPattern.test(value)) throw new ProductError('Enter a valid ' + field + '.');
+  return value;
 }
 
 function validTimezone(value) {
@@ -100,11 +114,15 @@ function validateAvatar(value) {
 }
 
 const profileFields = `a.id, a.name, p.position, p.bio, p.timezone, p.shift_days AS shiftDays,
-  p.shift_start AS shiftStart, p.shift_end AS shiftEnd, p.avatar_version AS avatarVersion`;
+  p.shift_start AS shiftStart, p.shift_end AS shiftEnd, p.avatar_version AS avatarVersion,
+  c.contact_email AS contactEmail, c.teams_email AS teamsEmail`;
+const profileTables = `FROM shelfrelay_accounts a LEFT JOIN shelfrelay_profiles p ON p.account_id = a.id
+  LEFT JOIN shelfrelay_profile_contacts c ON c.account_id = p.account_id`;
 
 function profileDetails(row) {
   return {
     id: row.id, name: row.name, position: row.position ?? '', bio: row.bio ?? '',
+    contactEmail: row.contactEmail ?? '', teamsEmail: row.teamsEmail ?? '',
     timezone: row.timezone ?? '', shiftDays: JSON.parse(row.shiftDays ?? '[]'),
     shiftStart: row.shiftStart ?? '', shiftEnd: row.shiftEnd ?? '', avatarVersion: row.avatarVersion ?? ''
   };
@@ -112,7 +130,7 @@ function profileDetails(row) {
 
 async function ownProfile(db, id) {
   const row = await db.prepare(`SELECT ${profileFields}, a.email, a.role, p.original_name AS originalName
-    FROM shelfrelay_accounts a LEFT JOIN shelfrelay_profiles p ON p.account_id = a.id
+    ${profileTables}
     WHERE a.id = ? AND a.active = 1`).bind(id).first();
   if (!row) throw new ProductError('Sign in to access your profile.', 401, 'account-sign-in');
   return { profile: { ...profileDetails(row), email: row.email, role: row.role, originalName: row.originalName } };
@@ -125,7 +143,7 @@ export async function profileRoute(request, db, viewer, readBody) {
 
   if (path === '/api/account/profiles' && request.method === 'GET') {
     const { results } = await db.prepare(`SELECT ${profileFields}
-      FROM shelfrelay_accounts a LEFT JOIN shelfrelay_profiles p ON p.account_id = a.id
+      ${profileTables}
       WHERE a.active = 1 ORDER BY a.name COLLATE NOCASE, a.id`).all();
     return { profiles: results.map(profileDetails) };
   }
@@ -154,11 +172,13 @@ export async function profileRoute(request, db, viewer, readBody) {
     const name = memberName(input.name);
     const position = optionalText(input.position, 'Position', 80);
     const bio = optionalText(input.bio, 'About me', 500);
+    const contactEmail = Object.hasOwn(input, 'contactEmail') ? optionalEmail(input.contactEmail, 'contact email address') : null;
+    const teamsEmail = Object.hasOwn(input, 'teamsEmail') ? optionalEmail(input.teamsEmail, 'Microsoft Teams email address') : null;
     const { timezone, shiftDays, shiftStart, shiftEnd } = shiftDetails(input);
     const replacingAvatar = Object.hasOwn(input, 'avatar');
     const avatar = replacingAvatar ? validateAvatar(input.avatar) : null;
     const version = avatar ? crypto.randomUUID() : null;
-    await db.batch([
+    const changes = [
       db.prepare(`INSERT INTO shelfrelay_profiles
         (account_id, original_name, position, bio, timezone, shift_days, shift_start, shift_end, avatar, avatar_version)
         SELECT id, name, ?, ?, ?, ?, ?, ?, ?, ? FROM shelfrelay_accounts WHERE id = ? AND active = 1
@@ -169,7 +189,16 @@ export async function profileRoute(request, db, viewer, readBody) {
         .bind(position, bio, timezone, JSON.stringify(shiftDays), shiftStart, shiftEnd, avatar, version, viewer.id,
           Number(replacingAvatar), Number(replacingAvatar)),
       db.prepare('UPDATE shelfrelay_accounts SET name = ? WHERE id = ? AND active = 1').bind(name, viewer.id)
-    ]);
+    ];
+    if (contactEmail !== null || teamsEmail !== null) {
+      changes.push(db.prepare(`INSERT INTO shelfrelay_profile_contacts (account_id, contact_email, teams_email)
+        SELECT id, ?, ? FROM shelfrelay_accounts WHERE id = ? AND active = 1
+        ON CONFLICT(account_id) DO UPDATE SET
+          contact_email = COALESCE(excluded.contact_email, shelfrelay_profile_contacts.contact_email),
+          teams_email = COALESCE(excluded.teams_email, shelfrelay_profile_contacts.teams_email)`)
+        .bind(contactEmail, teamsEmail, viewer.id));
+    }
+    await db.batch(changes);
     return ownProfile(db, viewer.id);
   }
   throw new ProductError('Method not allowed.', 405);

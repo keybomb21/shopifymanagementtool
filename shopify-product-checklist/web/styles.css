@@ -1158,7 +1158,7 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 #profile-dialog, #directory-dialog { width: min(680px, calc(100% - 32px)); }
 #profile-dialog .profile-email { margin: 5px 0 14px; font-size: .8125rem; }
 .profile-email span { font-weight: 650; overflow-wrap: anywhere; }
-.profile-fields, .profile-schedule-fields, .profile-workdays { min-width: 0; margin: 0; padding: 0; border: 0; }
+.profile-fields, .profile-section, .profile-workdays { min-width: 0; margin: 0; padding: 0; border: 0; }
 .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .profile-fields .field-control { display: block; margin-top: 5px; }
 .profile-fields textarea { resize: vertical; min-height: 80px; }
@@ -1167,8 +1167,8 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 .profile-photo-controls { min-width: 0; flex: 1; }
 #profile-photo { font-size: .8125rem; }
 #profile-dialog .profile-hint { margin: 6px 0 8px; font-size: .75rem; }
-.profile-schedule-fields { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
-.profile-schedule-fields > legend { font-size: .875rem; font-weight: 700; padding-right: 8px; }
+.profile-section { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.profile-section > legend { font-size: .875rem; font-weight: 700; padding-right: 8px; }
 .profile-zone-field, .profile-workdays { margin-bottom: 10px; }
 #profile-shift-days { display: flex; flex-wrap: wrap; gap: 6px; }
 #profile-shift-days label { position: relative; cursor: pointer; }
@@ -1196,6 +1196,9 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 .profile-directory-card h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
 .profile-directory-card p { margin: 4px 0 0; font-size: .875rem; }
 .profile-directory-card .profile-bio, .profile-directory-card .profile-schedule { margin-top: 9px; white-space: pre-wrap; }
+.profile-directory-contacts { margin: 9px 0 0; font-size: .875rem; }
+.profile-directory-contacts dt { font-weight: 650; }
+.profile-directory-contacts dd { margin: 0 0 4px; overflow-wrap: anywhere; }
 .profile-schedule { font-variant-numeric: tabular-nums; }
 
 @media (max-width: 480px) {
