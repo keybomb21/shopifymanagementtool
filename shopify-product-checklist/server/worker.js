@@ -1,4 +1,5 @@
 import { ProductError, changeProduct, isProductUploader, newProduct, normaliseProduct, normaliseShopifyUrl, skuLimit, storeLabels, teamLabels, validProductId } from './products.js';
+import { ensureNotificationStorage, insertNotification, notificationForChange } from './notifications.js';
 import { getTeamRoster, hashToken, requireTeamMember, updateTeam } from './qa-team.js';
 
 const routeTypes = {
@@ -7,7 +8,8 @@ const routeTypes = {
   '/app.js': 'text/javascript; charset=utf-8',
   '/accounts.js': 'text/javascript; charset=utf-8',
   '/products.js': 'text/javascript; charset=utf-8',
-  '/csv.js': 'text/javascript; charset=utf-8'
+  '/csv.js': 'text/javascript; charset=utf-8',
+  '/notifications.js': 'text/javascript; charset=utf-8'
 };
 const headers = {
   'Cache-Control': 'no-store',
@@ -90,7 +92,7 @@ async function createWorkspace(db, key, body) {
   return listProducts(db, key);
 }
 
-async function updateWorkspace(db, key, action, viewer, labels = teamLabels) {
+async function updateWorkspace(db, key, action, viewer, labels = teamLabels, members = null) {
   if (!validProductId(action.id)) throw new ProductError('Choose a product to update.');
   if (action.type === 'add') {
     await db.prepare('INSERT OR IGNORE INTO qa_products (workspace_key, id, product, added_at) VALUES (?, ?, ?, ?)')
@@ -111,10 +113,17 @@ async function updateWorkspace(db, key, action, viewer, labels = teamLabels) {
       throw new ProductError('The uploader or an admin can resubmit this product.', 403);
     }
     const product = changeProduct(previous, action, labels);
-    const result = await db.prepare(`UPDATE qa_products SET product = ?, revision = revision + 1
+    const update = db.prepare(`UPDATE qa_products SET product = ?, revision = revision + 1
       WHERE workspace_key = ? AND id = ? AND revision = ?`)
-      .bind(JSON.stringify(product), key, action.id, row.revision).run();
-    if (result.meta.changes === 1) return;
+      .bind(JSON.stringify(product), key, action.id, row.revision);
+    const event = members && notificationForChange(action, previous, product, viewer, members, labels);
+    if (event) {
+      await ensureNotificationStorage(db);
+      const [, result] = await db.batch([insertNotification(db, key, product.id, row.revision, event), update]);
+      if (result.meta.changes === 1) return;
+    } else if ((await update.run()).meta.changes === 1) {
+      return;
+    }
   }
   throw new ProductError('The product changed while saving. Refresh the workspace and try again.', 409);
 }
@@ -308,9 +317,10 @@ export async function shelfRelayProducts(request, db, viewer, members) {
       action.reviewer = viewer.id;
       action.qaCheckedBy = viewer.id;
     }
-    await updateWorkspace(db, shelfRelayWorkspace, action, viewer, labels);
+    await updateWorkspace(db, shelfRelayWorkspace, action, viewer, labels, members);
   } else if (method !== 'GET') {
     throw new ProductError('Method not allowed.', 405);
   }
-  return { products: await listProducts(db, shelfRelayWorkspace, labels), viewer, members };
+  return { products: await listProducts(db, shelfRelayWorkspace, labels), viewer,
+    members: members.map(({ id, name, active }) => ({ id, name, active })) };
 }

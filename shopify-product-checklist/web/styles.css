@@ -837,3 +837,44 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 @media (max-width: 480px) {
   .skip-check { max-width: 76px; }
 }
+
+.notification-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#notification-unread {
+  min-width: 21px;
+  padding: 3px 5px;
+  border-radius: 999px;
+  background: #1f624a;
+  color: #fff;
+  text-align: center;
+  font-size: .75rem;
+  line-height: 1.2;
+}
+#notification-dialog { width: min(560px, calc(100% - 32px)); }
+.notification-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.notification-heading .button { flex-shrink: 0; }
+#notification-status:empty { display: none; }
+.notification-list {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0;
+  display: grid;
+  gap: 8px;
+}
+.notification-entry {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 12px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.notification-entry[data-unread="true"] { background: #f0f8f4; border-color: #d8ebe2; }
+.notification-entry p { margin: 3px 0; font-size: .875rem; }
+.notification-entry time { color: var(--muted); font-size: .75rem; }
+.notification-entry .product-name-link { text-align: left; overflow-wrap: anywhere; }
+.notification-mark { flex-shrink: 0; font-size: .75rem; }

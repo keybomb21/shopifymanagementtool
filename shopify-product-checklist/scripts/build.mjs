@@ -6,7 +6,8 @@ const sources = {
   '/app.js': 'web/app.js',
   '/accounts.js': 'web/accounts.js',
   '/products.js': 'web/products.js',
-  '/csv.js': 'web/csv.js'
+  '/csv.js': 'web/csv.js',
+  '/notifications.js': 'web/notifications.js'
 };
 
 const assets = Object.fromEntries(await Promise.all(
@@ -17,3 +18,4 @@ await mkdir('dist/server', { recursive: true });
 await writeFile('dist/server/index.js', worker + '\nexport default createWorker(' + JSON.stringify(assets) + ');\n');
 await copyFile('web/products.js', 'dist/server/products.js');
 await copyFile('server/qa-team.js', 'dist/server/qa-team.js');
+await copyFile('server/notifications.js', 'dist/server/notifications.js');

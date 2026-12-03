@@ -63,6 +63,8 @@
             <p id="save-status" class="save-status" role="status" hidden></p>
             <button type="button" class="button" id="open-csv-import" hidden>Import CSV</button>
             <button type="button" class="button" id="export-qa-csv" hidden>Export QA CSV</button>
+            <button type="button" class="button notification-toggle" id="open-notifications" aria-haspopup="dialog"
+              aria-controls="notification-dialog" hidden>Notifications <span id="notification-unread" aria-hidden="true" hidden></span></button>
             <button type="button" class="button" id="manage-accounts" hidden>Team settings</button>
             <button type="button" class="button" id="account-sign-out" hidden>Sign out</button>
             <button type="button" class="button button-primary" id="share-workspace">Share workspace</button>
@@ -367,6 +369,20 @@
         <button type="submit" class="button button-primary" id="review-save">Save review</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="notification-dialog" aria-labelledby="notification-heading">
+    <div class="notification-heading">
+      <h2 id="notification-heading">Notifications</h2>
+      <button type="button" class="button" id="notification-read-all" disabled>Mark all read</button>
+    </div>
+    <p id="notification-status" role="status"></p>
+    <p class="dialog-error" id="notification-error" role="alert" hidden></p>
+    <ul class="notification-list" aria-label="Team notifications"></ul>
+    <div class="dialog-actions">
+      <button type="button" id="notification-load-more" hidden>Load older</button>
+      <button type="button" id="notification-close" autofocus>Close</button>
+    </div>
   </dialog>
 
   <dialog id="csv-import-dialog" aria-labelledby="csv-import-heading">

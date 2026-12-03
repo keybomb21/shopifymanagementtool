@@ -102,7 +102,7 @@ export function requireAccount(viewer, admin = false) {
 }
 
 export async function accountLabels(db) {
-  const rows = await db.prepare('SELECT id, name, active FROM shelfrelay_accounts ORDER BY name, id').all();
+  const rows = await db.prepare('SELECT id, name, active, role FROM shelfrelay_accounts ORDER BY name, id').all();
   return rows.results;
 }
 

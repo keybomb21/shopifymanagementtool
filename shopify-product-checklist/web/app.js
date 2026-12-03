@@ -1,6 +1,7 @@
 import { allSections, changeProduct, checklistProgress, isProductUploader, newProduct, normaliseProduct, noteLimit,
   qaLabels, shopifyLabels, storeLabels, teamLabels, templates } from './products.js';
 import { exportQaCsv, readProductCsv } from './csv.js';
+import { openNotifications } from './notifications.js';
 import { openAccountWorkspace } from './accounts.js';
 
 const accountMode = typeof __SHELFRELAY_ACCOUNTS__ !== 'undefined' && __SHELFRELAY_ACCOUNTS__;
@@ -1215,6 +1216,17 @@ if (accountMode) {
       showView('checklist');
       refreshButton.hidden = false;
       refreshWorkspace();
+      openNotifications({
+        request: (method, body, query = '') =>
+          workspaceRequest(workspaceToken, method, body, '/api/workspace/notifications' + query),
+        async prepareProduct(id) {
+          await refreshWorkspace({ quiet: true });
+          if (!state.products.some(product => product.id === id)) {
+            throw new Error('This product is no longer available in the workspace.');
+          }
+        },
+        openProduct: id => openProduct(id, true)
+      });
     }
   });
 } else if (workspaceToken) {
