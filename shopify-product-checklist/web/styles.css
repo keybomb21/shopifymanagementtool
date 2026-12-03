@@ -1465,3 +1465,59 @@ dialog::backdrop{backdrop-filter:none}
   .sidebar-context .product-list>li{flex:0 0 230px}
   .sidebar-context .product-link{height:100%;min-height:64px}
 }
+
+/* Checklist table: keep the same seven column widths for every progress filter.
+   Fixed layout prevents long missing-check strings from taking over the table. */
+#upload-table .product-name-link {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+#upload-table .row-sku {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+#upload-table .upload-missing .queue-preview {
+  display: block;
+  max-width: 100%;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  line-height: 1.45;
+}
+#upload-table .upload-missing-more {
+  display: block;
+  margin-top: 4px;
+  font-size: .75rem;
+  color: var(--muted);
+  font-weight: 650;
+}
+#upload-table .qa-badge { white-space: normal; max-width: 100%; }
+#upload-table .qa-badge::before { flex: none; }
+#upload-table .upload-uploader, #upload-table .upload-qa-checked-by { overflow-wrap: anywhere; white-space: normal; }
+#upload-table .upload-progress-count { white-space: normal; }
+@container (min-width: 856px) {
+  #upload-table { table-layout: fixed; width: 100%; min-width: 0; }
+  #upload-table th, #upload-table td { padding: 12px 10px; }
+  #upload-table th:first-child, #upload-table td:first-child { padding-left: 16px; }
+  #upload-table th:last-child, #upload-table td:last-child { padding-right: 16px; }
+  #upload-table th:nth-child(1), #upload-table td:nth-child(1) { width: 27%; }
+  #upload-table th:nth-child(2), #upload-table td:nth-child(2) { width: 10%; }
+  #upload-table th:nth-child(3), #upload-table td:nth-child(3) { width: 10%; }
+  #upload-table th:nth-child(4), #upload-table td:nth-child(4) { width: 12%; }
+  #upload-table th:nth-child(5), #upload-table td:nth-child(5) { width: 18%; }
+  #upload-table th:nth-child(6), #upload-table td:nth-child(6) { width: 11%; }
+  #upload-table th:nth-child(7), #upload-table td:nth-child(7) { width: 12%; }
+  #upload-table th { overflow-wrap: anywhere; }
+  #upload-table .qa-badge { font-size: .72rem; padding-inline: 5px; gap: 4px; }
+}
+@container (max-width: 855px) {
+  #upload-table td { min-width: 0; }
+  #upload-table .upload-name { grid-column: 1 / -1; }
+  #upload-table .upload-missing { grid-column: 1 / -1; }
+}

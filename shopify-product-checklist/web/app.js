@@ -856,8 +856,17 @@ function renderUploadTable() {
     track.setAttribute('aria-label', 'Upload progress for ' + name);
     const missingCell = row.querySelector('.upload-missing');
     const preview = missingCell.querySelector('.queue-preview');
-    preview.textContent = missing.length ? missing.join(', ') : 'Completed';
-    if (missing.length) preview.title = preview.textContent;
+    preview.textContent = missing.length ? missing.slice(0, 2).join(', ') : 'Completed';
+    if (missing.length) {
+      preview.title = missing.join(', ');
+      if (missing.length > 2) {
+        const more = document.createElement('span');
+        more.className = 'upload-missing-more';
+        more.textContent = '+' + (missing.length - 2) + ' more';
+        more.title = missing.join(', ');
+        preview.append(more);
+      }
+    }
     missingCell.classList.toggle('complete', !missing.length);
     setStatusBadge(row.querySelector('.qa-badge'), product.qaStatus);
     if (product.qaStatus === 'rework') {
@@ -874,6 +883,9 @@ function renderUploadTable() {
   });
   uploadRows.replaceChildren(...rows);
   uploadTable.hidden = !rows.length;
+  // Clear an old horizontal offset when filters change the visible records.
+  const uploadScroll = uploadTable.closest('.queue-scroll');
+  if (uploadScroll && uploadScroll.scrollWidth <= uploadScroll.clientWidth + 1) uploadScroll.scrollLeft = 0;
   uploadEmpty.hidden = Boolean(rows.length);
   const loading = sharedWorkspace() && !workspaceReady;
   const productCount = state.products.length;
