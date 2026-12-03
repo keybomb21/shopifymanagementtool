@@ -292,6 +292,58 @@ function teamButtonLabel(button,label,icon) {
   button.replaceChildren(teamIcon(icon),document.createTextNode(label));
 }
 
+// A native modal keeps keyboard focus inside the confirmation and leaves
+// Team Settings open underneath. The destructive action runs only on submit.
+function connectMemberRemoval({ onRemove, onRemoved }) {
+  const modal = select('#remove-member-dialog');
+  const form = select('#remove-member-form');
+  const name = select('#remove-member-name');
+  const email = select('#remove-member-email');
+  const cancel = select('#remove-member-cancel');
+  const submit = select('#remove-member-confirm');
+  const error = select('#remove-member-error');
+  let target = null;
+  let busy = false;
+  function setBusy(value) {
+    busy = cancel.disabled = submit.disabled = value;
+    submit.textContent = value ? 'Removing…' : 'Remove member';
+    form.setAttribute('aria-busy', String(value));
+  }
+  cancel.addEventListener('click', () => { if (!busy) modal.close('cancel'); });
+  modal.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+  modal.addEventListener('close', () => {
+    if (!modal.open && !busy) { target = null; showMessage(error); }
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!modal.open || !target || busy) return;
+    const member = target;
+    setBusy(true);
+    showMessage(error);
+    try {
+      await onRemove(member);
+    } catch (failure) {
+      setBusy(false);
+      showMessage(error, failure.message || 'Could not remove this member. Try again.');
+      return;
+    }
+    target = null;
+    setBusy(false);
+    modal.close('removed');
+    await onRemoved(member);
+  });
+  return member => {
+    if (busy || modal.open || !member?.id) return;
+    target = member;
+    name.textContent = member.name;
+    email.textContent = member.email;
+    showMessage(error);
+    setBusy(false);
+    modal.showModal();
+    cancel.focus();
+  };
+}
+
 function connectAdminPanel({ readBrowserProducts, onImport }) {
   const dialog = select('#accounts-dialog');
   const members = select('#account-roster');
@@ -302,6 +354,15 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
   const inviteForm = select('#new-account-invite');
   const manage = select('#manage-accounts');
   const openTemporaryPassword = connectTemporaryPasswordDialog();
+  const openRemoval = connectMemberRemoval({
+    onRemove: member => requestAccount('/api/admin/members', 'PATCH', {action:'remove-member',id:member.id}),
+    onRemoved: async member => {
+      showMessage(error);
+      showMessage(feedback, member.name + ' was removed from the team.');
+      try { await renderMembers(); }
+      catch (failure) { showMessage(error, 'Member removed, but the team list could not refresh. Reopen Team Settings.'); }
+    }
+  });
 
   async function run(button, operation) {
     button.disabled = true;
@@ -417,14 +478,8 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
         remove.className = 'button team-remove';
         teamButtonLabel(remove,'Remove member','trash');
         remove.setAttribute('aria-label', 'Remove ' + member.name + ' from ShelfRelay');
-        remove.addEventListener('click', () => {
-          if (!confirm('Remove ' + member.name + ' (' + member.email + ') from ShelfRelay? Their access will be revoked and they will disappear from Team Settings. Existing product and QA history will be retained. Reassign any outstanding tasks first. This cannot be undone from Team Settings.')) return;
-          return run(remove, async () => {
-            await requestAccount('/api/admin/members', 'PATCH', {action:'remove-member',id:member.id});
-            await renderMembers();
-            showMessage(feedback, member.name + ' was removed from the team.');
-          });
-        });
+        remove.setAttribute('aria-haspopup', 'dialog');
+        remove.addEventListener('click', () => openRemoval(member));
         actions.append(role, button, access, remove);
       } else {
         button.classList.add('team-disable');
