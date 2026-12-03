@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Review important fields after uploading a Shopify product.">
-  <meta name="theme-color" content="#182534">
+  <meta name="theme-color" content="#153a2d">
   <title>Shopify Product Checklist</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -44,8 +44,6 @@
         </div>
       </div>
 
-      <button class="new-button" id="new-product" type="button"><span class="plus" aria-hidden="true"></span> New product</button>
-
       <nav aria-labelledby="products-heading">
         <h2 class="products-heading" id="products-heading">Your products</h2>
         <ul class="product-list" id="products"></ul>
@@ -61,6 +59,9 @@
           </nav>
           <div class="workspace-actions">
             <p id="save-status" class="save-status" role="status" hidden></p>
+            <button class="button button-primary new-button" id="new-product" type="button">
+              <span class="plus" aria-hidden="true"></span> New product
+            </button>
             <div class="member-actions" id="member-actions" hidden>
               <button type="button" class="button notification-toggle" id="open-notifications" aria-label="Notifications"
                 aria-haspopup="dialog" aria-controls="notification-dialog" title="Notifications" hidden>
@@ -104,7 +105,6 @@
           <div>
             <h1 id="checklist-view-heading" tabindex="-1">Product upload checklist</h1>
             <p id="checklist-overview-intro">Select a product to open its upload checklist.</p>
-            <p id="checklist-detail-intro" hidden>Review your product in Shopify, then tick off each field you’ve checked.</p>
           </div>
           <button class="button" id="all-products" type="button" hidden>Back to product list</button>
         </header>
@@ -114,7 +114,7 @@
             <div class="upload-filter-grid">
               <div class="upload-filter-search">
                 <label class="field-label" for="upload-search">Search products</label>
-                <input class="field-control" id="upload-search" name="search" type="search" placeholder="Product name or SKU" autocomplete="off">
+                <input class="field-control" id="upload-search" name="search" type="search" placeholder="Name or SKU" autocomplete="off">
               </div>
               <div>
                 <label class="field-label" for="upload-filter-store">Store</label>
@@ -187,10 +187,24 @@
           </div>
         </div>
         <div id="checklist-content" hidden>
+        <section class="card progress-card" aria-labelledby="missing-heading">
+          <div>
+            <h2 id="missing-heading">What’s missing</h2>
+            <ul class="missing-items" id="missing-items" aria-label="Unchecked checklist items"></ul>
+            <p class="upload-complete" id="upload-complete" hidden>All applicable items checked.</p>
+          </div>
+          <div class="progress-summary">
+            <div class="progress-top">
+              <span id="progress-heading">Checklist progress</span>
+              <span class="progress-number" id="progress-number" role="status"></span>
+            </div>
+            <progress class="progress-track" id="progress-track" value="0" aria-labelledby="progress-heading"></progress>
+          </div>
+        </section>
         <div class="overview">
           <section class="card identity" aria-labelledby="identity-heading">
             <div class="identity-head">
-              <h2 id="identity-heading">Current product</h2>
+              <h2 id="identity-heading">Product information</h2>
               <button class="delete-button" id="delete-product" type="button">Delete checklist</button>
             </div>
             <div class="identity-fields">
@@ -246,18 +260,6 @@
               <ol></ol>
             </details>
           </section>
-
-          <section class="progress-card" aria-labelledby="progress-heading">
-            <div class="progress-top">
-              <h2 id="progress-heading">Review progress</h2>
-              <span class="progress-pill" id="progress-pill">0%</span>
-            </div>
-            <div class="progress-summary" role="status">
-              <span class="progress-number" id="progress-number">0</span>
-              <span class="progress-caption">items checked</span>
-            </div>
-            <progress class="progress-track" id="progress-track" value="0" aria-labelledby="progress-heading"></progress>
-          </section>
         </div>
 
         <section aria-labelledby="checklist-heading">
@@ -267,7 +269,7 @@
           </div>
           <div class="groups" id="groups"></div>
           <div class="card empty" id="complete-message" hidden>
-            <h3>Checklist complete</h3>
+            <h3>No unchecked items</h3>
             <p>Turn off the filter to review your answers.</p>
           </div>
         </section>
@@ -305,7 +307,7 @@
                 </select>
                 <div class="qa-search-wrap">
                   <label class="sr-only" for="qa-search">Search products</label>
-                  <input class="field-control qa-search" id="qa-search" type="search" placeholder="Search product or SKU" autocomplete="off">
+                  <input class="field-control qa-search" id="qa-search" type="search" placeholder="Name or SKU" autocomplete="off">
                 </div>
               </div>
             </div>

@@ -13,6 +13,8 @@ const sources = {
 const assets = Object.fromEntries(await Promise.all(
   Object.entries(sources).map(async ([route, file]) => [route, await readFile(file, 'utf8')])
 ));
+assets['/fonts/inter-latin.woff2'] = await readFile('web/public/fonts/inter-latin.woff2', 'base64');
+assets['/fonts/OFL-Inter.txt'] = await readFile('web/public/fonts/OFL-Inter.txt', 'utf8');
 const worker = await readFile('server/worker.js', 'utf8');
 await mkdir('dist/server', { recursive: true });
 await writeFile('dist/server/index.js', worker + '\nexport default createWorker(' + JSON.stringify(assets) + ');\n');

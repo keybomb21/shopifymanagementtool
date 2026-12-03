@@ -9,7 +9,9 @@ const routeTypes = {
   '/accounts.js': 'text/javascript; charset=utf-8',
   '/products.js': 'text/javascript; charset=utf-8',
   '/csv.js': 'text/javascript; charset=utf-8',
-  '/notifications.js': 'text/javascript; charset=utf-8'
+  '/notifications.js': 'text/javascript; charset=utf-8',
+  '/fonts/inter-latin.woff2': 'font/woff2',
+  '/fonts/OFL-Inter.txt': 'text/plain; charset=utf-8'
 };
 const headers = {
   'Cache-Control': 'no-store',
@@ -173,9 +175,10 @@ export function createWorker(assets) {
       const { pathname } = new URL(request.url);
       const method = request.method;
       if (Object.hasOwn(routeTypes, pathname) && (method === 'GET' || method === 'HEAD')) {
-        return new Response(method === 'GET' ? assets[pathname] : null, {
-          headers: { ...headers, 'Content-Type': routeTypes[pathname] }
-        });
+        const type = routeTypes[pathname];
+        let body = method === 'GET' ? assets[pathname] : null;
+        if (body && type === 'font/woff2') body = Uint8Array.from(atob(body), char => char.charCodeAt(0));
+        return new Response(body, { headers: { ...headers, 'Content-Type': type } });
       }
       return workspace.fetch(request, env);
     }

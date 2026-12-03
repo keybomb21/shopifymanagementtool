@@ -22,6 +22,7 @@ const uploadQaAll = select('#upload-qa-all');
 const uploadQaOptions = select('#upload-qa-options');
 const allProductsButton = select('#all-products');
 const checklistHeading = select('#checklist-view-heading');
+const checklistOverviewTitle = checklistHeading.textContent;
 const infoButtonTemplate = select('#info-button-template');
 const uploadReworkDialog = select('#upload-rework-dialog');
 const nameInput = select('#product-name');
@@ -47,7 +48,9 @@ const saveStatus = select('#save-status');
 const accountMenu = select('#account-menu');
 const accountMenuTrigger = accountMenu.querySelector('summary');
 const progressNumber = select('#progress-number');
-const progressPill = select('#progress-pill');
+const missingHeading = select('#missing-heading');
+const missingItems = select('#missing-items');
+const uploadComplete = select('#upload-complete');
 const progressTrack = select('#progress-track');
 const groups = select('#groups');
 const completeMessage = select('#complete-message');
@@ -342,8 +345,15 @@ function renderChecklist() {
   const showUnchecked = filter.checked;
   renderCheckGroups(groupViews, product, false, showUnchecked);
   const progress = checklistProgress(product);
-  progressNumber.textContent = progress.checked + ' / ' + progress.applicable;
-  progressPill.textContent = (progress.complete ? 100 : Math.round(progress.checked / progress.applicable * 100)) + '%';
+  progressNumber.textContent = progress.checked + ' of ' + progress.applicable + ' checked';
+  missingHeading.textContent = progress.complete ? 'Checklist complete' : 'What’s missing';
+  missingItems.hidden = progress.complete;
+  missingItems.replaceChildren(...progress.missing.map(([, label]) => {
+    const item = document.createElement('li');
+    item.textContent = label;
+    return item;
+  }));
+  uploadComplete.hidden = !progress.complete;
   updateProgress(progressTrack, progress);
   completeMessage.hidden = !showUnchecked || !progress.complete;
 }
@@ -371,6 +381,7 @@ function renderHistory(container, product) {
 function renderActiveProduct({ preserveName = false } = {}) {
   const product = currentProduct();
   if (!product) return;
+  if (showingProduct) checklistHeading.textContent = displayName(product);
   if (!preserveName || document.activeElement !== nameInput) nameInput.value = product.name;
   shopifyStatusSelect.value = product.shopifyStatus;
   uploaderSelect.value = product.uploader;
@@ -397,7 +408,7 @@ function showView(view, productDetail = false) {
   qaView.hidden = view !== 'qa' || !teamGate.hidden;
   select('#checklist-overview').hidden = showingProduct;
   select('#checklist-overview-intro').hidden = showingProduct;
-  select('#checklist-detail-intro').hidden = !showingProduct;
+  if (!showingProduct) checklistHeading.textContent = checklistOverviewTitle;
   select('#checklist-content').hidden = !showingProduct;
   allProductsButton.hidden = !showingProduct;
   for (const button of viewButtons) button.setAttribute('aria-pressed', String(button.dataset.view === view));
@@ -784,7 +795,10 @@ allProductsButton.addEventListener('click', () => {
 
 productsList.addEventListener('click', event => {
   const button = event.target.closest('[data-id]');
-  if (button) openProduct(button.dataset.id);
+  if (button) {
+    openProduct(button.dataset.id);
+    checklistHeading.focus();
+  }
 });
 
 newButton.addEventListener('click', async () => {
@@ -810,6 +824,7 @@ nameInput.addEventListener('input', () => {
   }
   const product = currentProduct();
   product.name = nameInput.value;
+  checklistHeading.textContent = displayName(product);
   renderProductList();
   savePersonal();
 });
