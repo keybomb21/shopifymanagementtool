@@ -218,21 +218,78 @@
             </div>
             <button class="button" type="button" id="refresh-workspace" hidden>Refresh workspace</button>
           </header>
-          <div class="qa-filters" id="qa-filters" role="group" aria-label="Filter by QA status">
-            <button type="button" data-filter="all" aria-pressed="true">All products <span></span></button>
-            <button type="button" data-filter="pending" aria-pressed="false">Pending review <span></span></button>
-            <button type="button" data-filter="approved" aria-pressed="false">Approved <span></span></button>
-            <button type="button" data-filter="rework" aria-pressed="false">Rework <span></span></button>
-            <button type="button" data-filter="cancelled" aria-pressed="false">Cancelled <span></span></button>
+          <div class="qa-filter-bar">
+            <div class="qa-filters" id="qa-filters" role="group" aria-label="QA queues">
+              <button type="button" data-filter="all" aria-pressed="true">All products <span></span></button>
+              <button type="button" data-filter="my-queue" aria-pressed="false" hidden>My Queue <span></span></button>
+              <button type="button" data-filter="pending" aria-pressed="false">Pending review <span></span></button>
+              <button type="button" data-filter="approved" aria-pressed="false">Approved <span></span></button>
+              <button type="button" data-filter="rework" aria-pressed="false">Rework <span></span></button>
+              <button type="button" data-filter="cancelled" aria-pressed="false">Cancelled <span></span></button>
+            </div>
+            <button class="button" type="button" id="qa-advanced-toggle" aria-expanded="false" aria-controls="qa-advanced-filters">
+              Advanced filters <span id="qa-advanced-count" hidden></span>
+            </button>
           </div>
+          <form class="card qa-advanced-filters" id="qa-advanced-filters" aria-label="Advanced QA filters" hidden>
+            <div class="qa-advanced-grid">
+              <div>
+                <label class="field-label" for="qa-filter-store">Store</label>
+                <select class="field-control status-select" name="store" id="qa-filter-store">
+                  <option value="all">All stores</option>
+                  <option value="">Unassigned</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="qa-filter-shopify">Shopify status</label>
+                <select class="field-control status-select" name="shopifyStatus" id="qa-filter-shopify">
+                  <option value="all">All statuses</option>
+                  <option value="">Not set</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="qa-filter-status">QA status</label>
+                <select class="field-control status-select" name="qaStatus" id="qa-filter-status">
+                  <option value="all">All statuses</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="qa-filter-assignee">Assigned to QA</label>
+                <select class="field-control status-select" name="assignee" id="qa-filter-assignee">
+                  <option value="all">Anyone</option>
+                  <option value="">Unassigned</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="qa-filter-reviewer">QA reviewer</label>
+                <select class="field-control status-select" name="reviewer" id="qa-filter-reviewer">
+                  <option value="all">Anyone</option>
+                  <option value="">No reviewer</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="qa-filter-progress">QA checklist progress</label>
+                <select class="field-control status-select" name="progress" id="qa-filter-progress">
+                  <option value="all">Any progress</option>
+                  <option value="incomplete">Incomplete</option>
+                  <option value="complete">Completed</option>
+                </select>
+              </div>
+            </div>
+            <div class="qa-advanced-footer">
+              <button class="button" type="button" id="clear-qa-filters" disabled>Clear filters</button>
+            </div>
+          </form>
           <div class="card product-queue">
             <div class="qa-table-top">
-              <h2>Products</h2>
+              <div>
+                <h2>Products</h2>
+                <p id="qa-result-count" role="status"></p>
+              </div>
               <div class="qa-table-controls">
                 <label class="sr-only" for="qa-scope">Filter products by person</label>
                 <select class="field-control status-select qa-search" id="qa-scope">
                   <option value="all">Everyone</option>
-                  <option value="my-queue" hidden disabled>My queue</option>
                   <option value="my-assigned" hidden disabled>Assigned to me for QA</option>
                   <option value="my-rework" hidden disabled>My products needing rework</option>
                   <option value="my-uploads" hidden disabled>My uploads</option>

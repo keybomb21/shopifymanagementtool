@@ -87,6 +87,14 @@ const qaEmpty = select('#qa-empty');
 const qaSearch = select('#qa-search');
 const qaScope = select('#qa-scope');
 const qaFilters = select('#qa-filters');
+const myQueueTab = qaFilters.querySelector('[data-filter="my-queue"]');
+const qaAdvancedToggle = select('#qa-advanced-toggle');
+const qaAdvancedFilters = select('#qa-advanced-filters');
+const qaAdvancedCount = select('#qa-advanced-count');
+const qaAssigneeFilter = select('#qa-filter-assignee');
+const qaReviewerFilter = select('#qa-filter-reviewer');
+const clearQaFilters = select('#clear-qa-filters');
+const qaResultCount = select('#qa-result-count');
 const refreshButton = select('#refresh-workspace');
 const reviewPage = select('#review-page');
 const reviewStatus = select('#review-status');
@@ -163,7 +171,12 @@ for (const [id, template] of Object.entries(templates)) templateSelect.add(new O
 for (const [field, labels] of [
   ['#upload-filter-store', storeLabels],
   ['#upload-filter-shopify', shopifyLabels],
-  ['#upload-filter-uploader', teamLabels]
+  ['#upload-filter-uploader', teamLabels],
+  ['#qa-filter-store', storeLabels],
+  ['#qa-filter-shopify', shopifyLabels],
+  ['#qa-filter-status', qaLabels],
+  ['#qa-filter-assignee', teamLabels],
+  ['#qa-filter-reviewer', teamLabels]
 ]) {
   const menu = select(field);
   for (const [id, label] of Object.entries(labels)) menu.add(new Option(label, id));
@@ -683,35 +696,60 @@ function renderUploadTable() {
   }
 }
 
+function isAssignedToMe(product) {
+  return Boolean(workspaceViewer && product.qaStatus === 'pending' && product.qaAssignee === workspaceViewer.id);
+}
+
+function isMyRework(product) {
+  return product.qaStatus === 'rework' && isProductUploader(product, workspaceViewer, teamLabels);
+}
+
+function matchesQaPerson(product, scope) {
+  if (scope === 'all') return true;
+  if (scope === 'my-assigned') return isAssignedToMe(product);
+  if (scope === 'my-rework') return isMyRework(product);
+  if (scope === 'my-uploads') return isProductUploader(product, workspaceViewer, teamLabels);
+  if (scope === 'my-reviews') {
+    const viewerId = workspaceViewer?.id;
+    return [product.qaReviewer, product.qaCheckedBy].includes(viewerId) ||
+      product.qaHistory.some(entry => ['review', 'notes'].includes(entry.type) && entry.actor === viewerId);
+  }
+  return product.uploader === scope;
+}
+
 function renderQA() {
   const named = state.products.filter(product => product.name.trim());
   const scope = qaScope.value;
-  const matched = named.filter(product => {
-    if (scope === 'all') return true;
-    const uploaded = isProductUploader(product, workspaceViewer, teamLabels);
-    const assigned = product.qaStatus === 'pending' && product.qaAssignee === workspaceViewer?.id;
-    const rework = product.qaStatus === 'rework' && uploaded;
-    if (scope === 'my-queue') return assigned || rework;
-    if (scope === 'my-assigned') return assigned;
-    if (scope === 'my-rework') return rework;
-    if (scope === 'my-uploads') return uploaded;
-    if (scope === 'my-reviews') {
-      const viewerId = workspaceViewer?.id;
-      return [product.qaReviewer, product.qaCheckedBy].includes(viewerId) ||
-        product.qaHistory.some(entry => ['review', 'notes'].includes(entry.type) && entry.actor === viewerId);
-    }
-    return product.uploader === scope;
-  });
-  const counts = { all: matched.length, pending: 0, approved: 0, rework: 0, cancelled: 0 };
+  const query = qaSearch.value.trim().toLocaleLowerCase();
+  const values = Object.fromEntries(new FormData(qaAdvancedFilters));
+  const { store, shopifyStatus, qaStatus, assignee, reviewer, progress } = values;
+  const advancedCount = Object.values(values).filter(value => value !== 'all').length;
+  const hasFilters = Boolean(query || advancedCount || scope !== 'all');
+  const matched = named.filter(product =>
+    matchesProduct(product, query) && matchesQaPerson(product, scope) &&
+    (store === 'all' || product.store === store) &&
+    (shopifyStatus === 'all' || product.shopifyStatus === shopifyStatus) &&
+    (qaStatus === 'all' || product.qaStatus === qaStatus) &&
+    (assignee === 'all' || product.qaAssignee === assignee) &&
+    (reviewer === 'all' || (reviewer
+      ? product.qaReviewer === reviewer || product.qaCheckedBy === reviewer
+      : !product.qaReviewer && !product.qaCheckedBy)) &&
+    (progress === 'all' || checklistProgress(product, true).complete === (progress === 'complete'))
+  );
+  const myQueue = matched.filter(product => isAssignedToMe(product) || isMyRework(product));
+  const counts = { all: matched.length, 'my-queue': myQueue.length, pending: 0, approved: 0, rework: 0, cancelled: 0 };
   for (const product of matched) counts[product.qaStatus] += 1;
   for (const button of qaFilters.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.filter === qaFilter));
     button.querySelector('span').textContent = counts[button.dataset.filter];
   }
 
-  const query = qaSearch.value.trim().toLocaleLowerCase();
-  const visible = matched.filter(product =>
-    (qaFilter === 'all' || product.qaStatus === qaFilter) && matchesProduct(product, query));
+  const visible = qaFilter === 'my-queue' ? myQueue : matched.filter(product => qaFilter === 'all' || product.qaStatus === qaFilter);
+  const loading = sharedWorkspace() && !workspaceReady;
+  qaAdvancedCount.textContent = advancedCount || '';
+  qaAdvancedCount.hidden = advancedCount === 0;
+  clearQaFilters.disabled = !hasFilters;
+  qaResultCount.textContent = loading ? '' : visible.length + (visible.length === 1 ? ' product' : ' products');
   const focused = qaRows.contains(document.activeElement) ? document.activeElement : null;
   const template = select('#qa-row-template');
   qaRows.replaceChildren(...visible.map(product => {
@@ -758,11 +796,13 @@ function renderQA() {
   qaTable.hidden = !visible.length;
   qaEmpty.hidden = Boolean(visible.length);
   if (!visible.length) {
-    qaEmpty.textContent = sharedWorkspace() && !workspaceReady
+    qaEmpty.textContent = loading
       ? 'Refresh the workspace to load its products.'
-      : named.length
-        ? 'No products match these filters.'
-        : 'Add a product and enter its name to start a QA review.';
+      : qaFilter === 'my-queue' && !hasFilters
+        ? 'Your queue is empty. Products assigned to you for QA and your uploads needing rework appear here.'
+        : named.length
+          ? 'No products match these filters.'
+          : 'Add a product and enter its name to start a QA review.';
   }
   if (focused) {
     const replacement = [...qaRows.querySelectorAll('[data-id]')].find(button =>
@@ -820,8 +860,10 @@ function authPath(action) {
 
 function setViewer(viewer) {
   workspaceViewer = viewer ?? null;
+  myQueueTab.hidden = !accountMode || !workspaceViewer;
+  if (myQueueTab.hidden && qaFilter === 'my-queue') qaFilter = 'all';
   for (const option of qaScope.querySelectorAll('option[value^="my-"]')) {
-    const accountScope = ['my-queue', 'my-assigned', 'my-rework'].includes(option.value);
+    const accountScope = ['my-assigned', 'my-rework'].includes(option.value);
     option.disabled = option.hidden = !workspaceViewer || (accountScope && !accountMode);
   }
   if (!workspaceViewer && qaScope.value.startsWith('my-')) qaScope.value = 'all';
@@ -1107,6 +1149,19 @@ qaFilters.addEventListener('click', event => {
 });
 qaSearch.addEventListener('input', renderQA);
 qaScope.addEventListener('change', renderQA);
+qaAdvancedToggle.addEventListener('click', () => {
+  qaAdvancedFilters.hidden = !qaAdvancedFilters.hidden;
+  qaAdvancedToggle.setAttribute('aria-expanded', String(!qaAdvancedFilters.hidden));
+});
+qaAdvancedFilters.addEventListener('submit', event => event.preventDefault());
+qaAdvancedFilters.addEventListener('change', renderQA);
+clearQaFilters.addEventListener('click', () => {
+  qaAdvancedFilters.reset();
+  qaScope.value = 'all';
+  qaSearch.value = '';
+  renderQA();
+  qaAdvancedToggle.focus();
+});
 refreshButton.addEventListener('click', () => refreshWorkspace());
 
 function openReview(product, write = true) {
@@ -1464,7 +1519,7 @@ setInterval(() => {
 }, 20000);
 
 function addAccountLabels(accounts = []) {
-  const fields = [uploaderSelect, checkedBySelect, select('#qa-uploaders'), select('#upload-filter-uploader')];
+  const fields = [uploaderSelect, checkedBySelect, select('#qa-uploaders'), select('#upload-filter-uploader'), qaAssigneeFilter, qaReviewerFilter];
   let changed = false;
   for (const { id, name } of accounts) {
     if (teamLabels[id] === name) continue;
