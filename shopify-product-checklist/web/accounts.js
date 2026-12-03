@@ -281,6 +281,7 @@ function teamIcon(name) {
     disable:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M6 6l12 12',
     restore:'M3 11a9 9 0 1 1 3 7 M3 4v7h7',
     close:'M6 6l12 12 M18 6L6 18',
+    trash:'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7',
     layers:'M12 3l9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5'
   };
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -411,7 +412,20 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
         access.classList.add(member.active?'team-disable':'team-restore');
         teamButtonLabel(access,member.active?'Disable access':'Restore access',member.active?'disable':'restore');
         access.addEventListener('click', () => setAccess(access, !member.active));
-        actions.append(role, button, access);
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'button team-remove';
+        teamButtonLabel(remove,'Remove member','trash');
+        remove.setAttribute('aria-label', 'Remove ' + member.name + ' from ShelfRelay');
+        remove.addEventListener('click', () => {
+          if (!confirm('Remove ' + member.name + ' (' + member.email + ') from ShelfRelay? Their access will be revoked and they will disappear from Team Settings. Existing product and QA history will be retained. Reassign any outstanding tasks first. This cannot be undone from Team Settings.')) return;
+          return run(remove, async () => {
+            await requestAccount('/api/admin/members', 'PATCH', {action:'remove-member',id:member.id});
+            await renderMembers();
+            showMessage(feedback, member.name + ' was removed from the team.');
+          });
+        });
+        actions.append(role, button, access, remove);
       } else {
         button.classList.add('team-disable');
         teamButtonLabel(button,'Cancel invitation','close');

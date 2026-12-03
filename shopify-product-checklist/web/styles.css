@@ -1673,3 +1673,6 @@ dialog::backdrop{backdrop-filter:none}
 @media(prefers-reduced-motion:no-preference){
  #profile-dialog #profile-shift-days span,#profile-dialog .button,#profile-photo::file-selector-button{transition:background-color 150ms ease-out,border-color 150ms ease-out,color 150ms ease-out}
 }
+
+/* Member removal is visually separate from the reversible access toggle. */
+#accounts-dialog .team-remove{color:#963441;border-color:#e0c9c9;margin-left:auto}#accounts-dialog .team-remove:hover{background:#fff1f2;border-color:#ca9ca1}@media(max-width:540px){#accounts-dialog .team-remove{margin-left:0}}

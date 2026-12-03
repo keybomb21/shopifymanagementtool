@@ -438,7 +438,42 @@ async function issueInvite(db, input) {
   return { body: { code, email, expiresAt }, status: 201 };
 }
 
+// Keep account IDs for historical product/QA attribution; removed accounts
+// are not active members and cannot be restored via the regular access action.
+async function ensureRemovedMembers(db) {
+  await db.prepare(`CREATE TABLE IF NOT EXISTS shelfrelay_removed_members (
+    account_id TEXT PRIMARY KEY REFERENCES shelfrelay_accounts(id),
+    removed_at INTEGER NOT NULL,
+    removed_by TEXT NOT NULL REFERENCES shelfrelay_accounts(id)
+  )`).run();
+}
+
+async function removeMember(db, viewer, input) {
+  if (!viewer || viewer.role !== 'admin') throw new ProductError('An admin account is required.', 403);
+  if (typeof input.id !== 'string' || !input.id || input.id.length > 64) throw new ProductError('Choose a valid team member.');
+  if (input.id === viewer.id) throw new ProductError('You cannot remove your own account.', 403);
+  await ensureRemovedMembers(db);
+  await ensureResetStorage(db);
+  const now = Date.now();
+  const authorized = `EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE id = ? AND active = 1 AND role = 'admin')`;
+  const removed = `EXISTS (SELECT 1 FROM shelfrelay_removed_members WHERE account_id = ?)`;
+  const [result] = await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO shelfrelay_removed_members (account_id, removed_at, removed_by)
+      SELECT id, ?, ? FROM shelfrelay_accounts WHERE id = ? AND id <> ? AND ${authorized}`)
+      .bind(now, viewer.id, input.id, viewer.id, viewer.id),
+    db.prepare(`UPDATE shelfrelay_accounts SET active = 0 WHERE id = ? AND ${removed} AND ${authorized}`)
+      .bind(input.id, input.id, viewer.id),
+    ...['shelfrelay_sessions','shelfrelay_password_resets','shelfrelay_temporary_passwords'].map(table =>
+      db.prepare(`DELETE FROM ${table} WHERE account_id = ? AND ${removed} AND ${authorized}`)
+        .bind(input.id, input.id, viewer.id))
+  ]);
+  if (result.meta.changes !== 1) throw new ProductError('Member was not found, has already been removed, or your administrator access changed.', 409);
+  return { body: { ok: true } };
+}
+
 async function manageAccount(db, viewer, input) {
+  if (input.action === 'remove-member') return removeMember(db, viewer, input);
+  await ensureRemovedMembers(db);
   if (input.action === 'cancel-invite') {
     const email = emailAddress(input.email);
     await db.batch([db.prepare('DELETE FROM shelfrelay_invites WHERE email = ?').bind(email), db.prepare('DELETE FROM shelfrelay_role_sets WHERE email = ? AND NOT EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE email = ?)').bind(email, email)]);
@@ -452,9 +487,10 @@ async function manageAccount(db, viewer, input) {
   }
   const [result] = await db.batch([
     db.prepare(`UPDATE shelfrelay_accounts SET role = ?, active = ? WHERE id = ?
+      AND NOT EXISTS (SELECT 1 FROM shelfrelay_removed_members WHERE account_id = shelfrelay_accounts.id)
       AND EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE id = ? AND active = 1 AND role = 'admin')`)
       .bind(role, Number(input.active), input.id, viewer.id),
-    db.prepare(`INSERT INTO shelfrelay_role_sets (email, roles) SELECT email, ? FROM shelfrelay_accounts WHERE id = ? AND EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE id = ? AND active = 1 AND role = 'admin') ON CONFLICT(email) DO UPDATE SET roles = excluded.roles`).bind(JSON.stringify(selected), input.id, viewer.id),
+    db.prepare(`INSERT INTO shelfrelay_role_sets (email, roles) SELECT email, ? FROM shelfrelay_accounts WHERE id = ? AND NOT EXISTS (SELECT 1 FROM shelfrelay_removed_members WHERE account_id = shelfrelay_accounts.id) AND EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE id = ? AND active = 1 AND role = 'admin') ON CONFLICT(email) DO UPDATE SET roles = excluded.roles`).bind(JSON.stringify(selected), input.id, viewer.id),
     db.prepare(`DELETE FROM shelfrelay_sessions WHERE account_id = ? AND ? = 0
       AND EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE id = ? AND active = 0)`).bind(input.id, Number(input.active), input.id)
   ]);
@@ -498,8 +534,9 @@ export async function accountRoute(request, env, path, readBody) {
   if (path === '/api/admin/members') {
     const viewer = requireAccount(await accountViewer(request, db), true);
     if (method === 'GET') {
+      await ensureRemovedMembers(db);
       const [accounts, invites] = await db.batch([
-        db.prepare('SELECT a.id, a.email, a.name, a.role, a.active, r.roles AS roleSet FROM shelfrelay_accounts a LEFT JOIN shelfrelay_role_sets r ON r.email = a.email ORDER BY a.name, a.id'),
+        db.prepare('SELECT a.id, a.email, a.name, a.role, a.active, r.roles AS roleSet FROM shelfrelay_accounts a LEFT JOIN shelfrelay_role_sets r ON r.email = a.email WHERE NOT EXISTS (SELECT 1 FROM shelfrelay_removed_members m WHERE m.account_id = a.id) ORDER BY a.name, a.id'),
         db.prepare('SELECT i.email, i.name, i.role, i.expires_at, r.roles AS roleSet FROM shelfrelay_invites i LEFT JOIN shelfrelay_role_sets r ON r.email = i.email WHERE i.expires_at > ? ORDER BY i.name').bind(Date.now())
       ]);
       return { body: { viewer, accounts: accounts.results.map(withRoles), invites: invites.results.map(withRoles) } };
