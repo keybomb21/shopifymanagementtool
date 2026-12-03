@@ -169,6 +169,31 @@ export function createWorker(assets) {
 }
 
 const shelfRelayWorkspace = 'shelfrelay-team-v1';
+const sitesWorkspaceOrigin = 'https://shopify-product-upload-checklist.devotedhawthorn128.chatgpt.site';
+
+async function readSitesWorkspace(token, labels) {
+  let response;
+  try {
+    // Send the workspace credential only to the original Sites deployment.
+    response = await fetch(new URL('/api/workspace', sitesWorkspaceOrigin), {
+      headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(12000)
+    });
+  } catch {
+    throw new ProductError('Could not reach the original ChatGPT Sites workspace. Try again.', 502);
+  }
+  if (response.status === 404) throw new ProductError('That workspace link was not found on ChatGPT Sites.', 404);
+  if ([401, 403].includes(response.status) || (response.status >= 300 && response.status < 400)) {
+    throw new ProductError('ShelfRelay could not open that ChatGPT Sites workspace. Check the original link and its access settings.', 403);
+  }
+  if (!response.ok) throw new ProductError('ChatGPT Sites could not load the workspace. Try again.', 502);
+  const { products } = await readBody(response);
+  if (!Array.isArray(products)) throw new ProductError('The original workspace did not return a product list.', 502);
+  const normalised = products.map(product => normaliseProduct(product, labels));
+  if (normalised.some(product => !product)) throw new ProductError('The original workspace contains an invalid product.', 502);
+  return normalised;
+}
 
 export async function shelfRelayProducts(request, db, viewer, members) {
   const path = new URL(request.url).pathname;
@@ -180,18 +205,26 @@ export async function shelfRelayProducts(request, db, viewer, members) {
     const sourceKey = /^[a-f0-9]{64}$/.test(body.workspaceToken ?? '') ? await hashToken(body.workspaceToken) : null;
     let products;
     if (sourceKey) {
-      if (!await findWorkspace(db, sourceKey)) throw new ProductError('The old workspace was not found on this deployment.', 404);
-      products = await listProducts(db, sourceKey, labels);
+      if (body.workspaceOrigin === sitesWorkspaceOrigin) {
+        products = await readSitesWorkspace(body.workspaceToken, labels);
+      } else {
+        if (!await findWorkspace(db, sourceKey)) throw new ProductError('The old workspace was not found on this deployment.', 404);
+        products = await listProducts(db, sourceKey, labels);
+      }
     } else if (Array.isArray(body.products)) {
       products = body.products.map(product => normaliseProduct(product, labels)).filter(Boolean);
     } else {
       throw new ProductError('Choose a workspace link or a browser checklist to import.');
     }
     // Existing records in the signed-in workspace take precedence over earlier copies.
-    await db.prepare(`INSERT OR IGNORE INTO qa_products (workspace_key, id, product, added_at)
+    const result = await db.prepare(`INSERT OR IGNORE INTO qa_products (workspace_key, id, product, added_at)
       SELECT ?, json_extract(value, '$.id'), value, ? - CAST(json_each.key AS INTEGER) FROM json_each(?)`)
       .bind(shelfRelayWorkspace, Date.now(), JSON.stringify(products)).run();
-    return { products: await listProducts(db, shelfRelayWorkspace, labels) };
+    return {
+      products: await listProducts(db, shelfRelayWorkspace, labels),
+      imported: result.meta.changes,
+      duplicates: products.length - result.meta.changes
+    };
   }
   if (path !== '/api/workspace') throw new ProductError('Page not found.', 404);
   if (method === 'PATCH') {

@@ -257,9 +257,10 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
     }
   });
   const importProducts = async body => {
-    await requestAccount('/api/workspace/import', 'POST', body);
+    const { imported, duplicates } = await requestAccount('/api/workspace/import', 'POST', body);
     await onImport();
-    showMessage(feedback, 'Products imported. Existing team records with the same ID were kept.');
+    const message = `${imported} ${imported === 1 ? 'product' : 'products'} imported.`;
+    showMessage(feedback, duplicates ? `${message} Kept ${duplicates} existing team ${duplicates === 1 ? 'record' : 'records'}.` : message);
   };
   select('#account-import').addEventListener('submit', event => {
     event.preventDefault();
@@ -267,7 +268,7 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
       const url = new URL(values(event.currentTarget).link);
       const workspaceToken = new URLSearchParams(url.hash.slice(1)).get('workspace');
       if (!/^[a-f0-9]{64}$/.test(workspaceToken ?? '')) throw new Error('Enter a previous shared workspace link.');
-      await importProducts({ workspaceToken });
+      await importProducts({ workspaceToken, workspaceOrigin: url.origin });
     });
   });
   const importLocal = select('#import-browser-products');
