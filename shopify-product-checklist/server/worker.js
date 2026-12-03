@@ -12,6 +12,7 @@ const routeTypes = {
   '/notifications.js': 'text/javascript; charset=utf-8',
   '/changelog.js': 'text/javascript; charset=utf-8',
   '/profiles.js': 'text/javascript; charset=utf-8',
+  '/marketing.js': 'text/javascript; charset=utf-8',
   '/fonts/inter-latin.woff2': 'font/woff2',
   '/fonts/OFL-Inter.txt': 'text/plain; charset=utf-8'
 };

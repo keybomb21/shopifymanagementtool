@@ -750,13 +750,11 @@ What’s included (if applicable):</pre>
       <form class="account-form" id="new-account-invite">
         <label class="field-label">Name<input class="field-control" name="name" required maxlength="80"></label>
         <label class="field-label">Email address<input class="field-control" name="email" type="email" required maxlength="254"></label>
-        <label class="field-label">Roles (select one or more)
-          <select class="field-control" name="role" multiple size="3" required>
-            <option value="product-manager" selected>Product Manager</option>
-            <option value="admin">Administrator</option>
-            <option value="marketing">Social Media Manager / Paid Ads Specialist</option>
-          </select>
-        </label>
+        <fieldset class="role-checkboxes"><legend>Roles (select one or more)</legend>
+          <label><input type="checkbox" name="role" value="product-manager" checked> Product Manager</label>
+          <label><input type="checkbox" name="role" value="admin"> Administrator</label>
+          <label><input type="checkbox" name="role" value="marketing"> Social Media Manager / Paid Ads Specialist</label>
+        </fieldset>
         <button class="button button-primary" type="submit">Generate invitation</button>
       </form>
       <div class="account-form" id="account-link-panel" hidden>

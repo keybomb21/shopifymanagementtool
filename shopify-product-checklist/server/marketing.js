@@ -29,6 +29,8 @@ export async function marketingRoute(request, db, viewer, readBody) {
     if (fields.some(key => !['publishedUrl','spend','revenue','conversions','clicks','impressions'].includes(key) && text(input[key]) !== text(previous[key])) || input.type !== previous.type) throw new ProductError('Return edited content to For Review before saving.',403);
   }
   if (input.status === 'Scheduled' && (!input.scheduled || !input.timezone)) throw new ProductError('Scheduled items need a date, time and timezone.');
+  if (input.scheduled && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.scheduled)) throw new ProductError('Enter a valid schedule date and time.');
+  if (input.timezone) { try { new Intl.DateTimeFormat('en',{timeZone:input.timezone}); } catch { throw new ProductError('Enter a valid IANA timezone, such as Asia/Manila.'); } }
   const record = { id, type:input.type, status:input.status, ...Object.fromEntries(fields.map(key=>[key,text(input[key])])), updatedAt:Date.now(), updatedBy:viewer.id, createdBy:previous?.createdBy ?? viewer.id };
   record.title=text(input.title,180);
   for(const key of ['asset','publishedUrl']) if(record[key]) { try { const url=new URL(record[key]); if(url.protocol!=='https:' || url.username || url.password) throw Error(); } catch { throw new ProductError('Use a valid HTTPS link.'); } }

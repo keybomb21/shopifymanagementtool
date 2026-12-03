@@ -9,7 +9,8 @@ const sources = {
   '/csv.js': 'web/csv.js',
   '/notifications.js': 'web/notifications.js',
   '/changelog.js': 'web/changelog.js',
-  '/profiles.js': 'web/profiles.js'
+  '/profiles.js': 'web/profiles.js',
+  '/marketing.js': 'web/marketing.js'
 };
 
 const assets = Object.fromEntries(await Promise.all(

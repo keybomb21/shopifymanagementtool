@@ -49,6 +49,12 @@ The supported stores in the current product configuration are Garden Art, Jardin
 | Delete products | Yes | No |
 | Import previous shared workspaces | Yes | No |
 
+Accounts can have multiple roles, including Social Media Manager / Paid Ads Specialist. Administrators can select roles in Team settings. Marketing-only accounts have read access to product records for promotion planning but cannot modify product or QA records. Administrators can access every module. Existing accounts keep their original role until updated.
+
+### Marketing & Paid Ads
+
+Open the Marketing & Paid Ads workspace to use the content calendar, marketing and product promotion boards, paid campaign tracker, creative asset links and manually entered performance reports. The workspace stores shared records in D1. Content approval is controlled by administrators. Scheduling is for internal planning; it does not automatically publish content or launch ads. Creative assets are stored as HTTPS links, not uploaded files. Board items are moved using their status field. External ad account integrations are not included.
+
 QA assignment is a workflow responsibility, not a separate account role. Profile position is distinct from account permissions.
 
 ### Account onboarding

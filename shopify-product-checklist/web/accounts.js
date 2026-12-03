@@ -354,15 +354,22 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
       button.type = 'button';
       button.className = 'button';
       if (member.id) {
-        const role = document.createElement('select');
-        role.className = 'field-control';
-        role.multiple = true;
-        role.size = 3;
-        role.setAttribute('aria-label', `Role for ${member.name}`);
-        for (const [value, label] of Object.entries(roles)) role.add(new Option(label, value));
-        for (const option of role.options) option.selected = (member.roles ?? [member.role]).includes(option.value);
+        const role = document.createElement('fieldset');
+        role.className = 'role-checkboxes';
+        const legend = document.createElement('legend');
+        legend.textContent = 'Roles for ' + member.name;
+        role.append(legend);
+        for (const [value, label] of Object.entries(roles)) {
+          const wrapper = document.createElement('label');
+          const check = document.createElement('input');
+          check.type = 'checkbox';
+          check.value = value;
+          check.checked = (member.roles ?? [member.role]).includes(value);
+          wrapper.append(check, document.createTextNode(label));
+          role.append(wrapper);
+        }
         const setAccess = async (button, active) => run(button, async () => {
-          await requestAccount('/api/admin/members', 'PATCH', { id: member.id, roles: [...role.selectedOptions].map(option => option.value), active });
+          await requestAccount('/api/admin/members', 'PATCH', { id: member.id, roles: [...role.querySelectorAll('input:checked')].map(option => option.value), active });
           await renderMembers();
           showMessage(feedback, 'Access updated.');
         });

@@ -1560,6 +1560,7 @@ function setAccountPermissions(viewer) {
   select('#open-marketing').hidden = !marketingAccess;
   select('.view-switch').hidden = !productAccess;
   select('.sidebar').hidden = !productAccess;
+  select('.layout').classList.toggle('marketing-only', !productAccess);
   newButton.hidden = !productAccess;
   csvImportButton.hidden = csvExportButton.hidden = !productAccess;
   if (!productAccess) showView('checklist');
