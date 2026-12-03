@@ -5,8 +5,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "checklist-webflow",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_name": "shelfrelay-db",
+      "database_id": "e41f15c6-2c1b-4c42-8330-4a7ed92fe5b6",
       "migrations_dir": "shopify-product-checklist/drizzle"
     }
   ],
