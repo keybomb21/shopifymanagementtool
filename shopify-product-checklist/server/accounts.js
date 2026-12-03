@@ -11,6 +11,7 @@ const day = 24 * 60 * 60 * 1000;
 const sessionDuration = 7 * day;
 const resetGrantDuration = 10 * 60 * 1000;
 const resetLinkProblem = 'This password reset link is invalid, expired, or already used. Ask your admin for a new one.';
+const temporaryPasswordProblem = 'Your temporary password is invalid or expired. Ask your admin for a new one.';
 
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 const unhex = value => Uint8Array.from(value.match(/.{2}/g), pair => Number.parseInt(pair, 16));
@@ -141,13 +142,21 @@ function publicAccount(account) {
 }
 
 async function ensureResetStorage(db) {
-  await db.prepare(`CREATE TABLE IF NOT EXISTS shelfrelay_password_resets (
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS shelfrelay_password_resets (
     account_id TEXT PRIMARY KEY REFERENCES shelfrelay_accounts(id),
     token_hash TEXT NOT NULL UNIQUE,
     expires_at INTEGER NOT NULL,
     claimed_at INTEGER,
     password_changed_at INTEGER
-  )`).run();
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS shelfrelay_temporary_passwords (
+      account_id TEXT PRIMARY KEY REFERENCES shelfrelay_accounts(id),
+      password_hash TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      claimed_at INTEGER
+    )`)
+  ]);
 }
 
 async function startSession(db, account, status = 200, authenticatedAt = null) {
@@ -161,7 +170,8 @@ async function startSession(db, account, status = 200, authenticatedAt = null) {
       SELECT ?, a.id, ? FROM shelfrelay_accounts a
       LEFT JOIN shelfrelay_password_resets r ON r.account_id = a.id
       WHERE a.id = ? AND a.active = 1 AND COALESCE(r.password_changed_at, 0) < ?
-      AND (r.claimed_at IS NULL OR r.claimed_at <= ?)`)
+      AND (r.claimed_at IS NULL OR r.claimed_at <= ?)
+      AND NOT EXISTS (SELECT 1 FROM shelfrelay_temporary_passwords WHERE account_id = a.id)`)
       .bind(digest, now + sessionDuration, account.id, authenticatedAt, now - resetGrantDuration);
   const [, , result] = await db.batch([
     db.prepare('DELETE FROM shelfrelay_sessions WHERE expires_at <= ?').bind(now),
@@ -178,13 +188,97 @@ async function login(request, env, input) {
   const value = password(input.password);
   await rateLimit(request, db, 'login', email);
   await ensureResetStorage(db);
-  const account = await db.prepare('SELECT id, email, name, role, auth_id FROM shelfrelay_accounts WHERE email = ? AND active = 1').bind(email).first();
+  const account = await db.prepare(`SELECT a.id, a.email, a.name, a.role, a.auth_id,
+    t.password_hash, t.expires_at, t.claimed_at FROM shelfrelay_accounts a
+    LEFT JOIN shelfrelay_temporary_passwords t ON t.account_id = a.id
+    WHERE a.email = ? AND a.active = 1`).bind(email).first();
+  if (account?.password_hash) {
+    const digest = await hashToken(value);
+    if (!crypto.subtle.timingSafeEqual(unhex(digest), unhex(account.password_hash))) {
+      throw new ProductError('Email or password is incorrect.', 401);
+    }
+    if (account.expires_at <= Date.now() || account.claimed_at !== null) throw new ProductError(temporaryPasswordProblem, 403);
+    return { body: { passwordChangeRequired: true } };
+  }
   const authenticatedAt = Date.now();
   const passwordSession = await authRequest(env, 'token?grant_type=password', { email, password: value });
   if (!account || passwordSession?.user?.id !== account.auth_id) {
     throw new ProductError('Email or password is incorrect.', 401);
   }
   return startSession(db, account, 200, authenticatedAt);
+}
+
+async function issueTemporaryPassword(env, viewer, input) {
+  const { DB: db } = env;
+  if (typeof input.id !== 'string' || input.id.length > 64 || input.id === viewer.id) {
+    throw new ProductError('Choose another active team member.');
+  }
+  const settings = authSettings(env);
+  if (!settings.url || !settings.key) throw new ProductError('The password provider has not been set up.', 503);
+  await ensureResetStorage(db);
+  const temporaryPassword = randomHex(16).match(/.{8}/g).join('-');
+  const digest = await hashToken(temporaryPassword);
+  const now = Date.now();
+  const expiresAt = now + day;
+  const availableSince = now - resetGrantDuration;
+  const issued = `EXISTS (SELECT 1 FROM shelfrelay_temporary_passwords WHERE account_id = ? AND password_hash = ?)`;
+  const [result] = await db.batch([
+    db.prepare(`INSERT INTO shelfrelay_temporary_passwords (account_id, password_hash, expires_at)
+      SELECT a.id, ?, ? FROM shelfrelay_accounts a WHERE a.id = ? AND a.active = 1
+      AND EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE id = ? AND active = 1 AND role = 'admin')
+      AND NOT EXISTS (SELECT 1 FROM shelfrelay_password_resets WHERE account_id = a.id AND claimed_at > ?)
+      ON CONFLICT(account_id) DO UPDATE SET password_hash = excluded.password_hash,
+        expires_at = excluded.expires_at, claimed_at = NULL
+      WHERE claimed_at IS NULL OR claimed_at <= ?`)
+      .bind(digest, expiresAt, input.id, viewer.id, availableSince, availableSince),
+    db.prepare(`DELETE FROM shelfrelay_sessions WHERE account_id = ? AND ${issued}`)
+      .bind(input.id, input.id, digest)
+  ]);
+  if (result.meta.changes !== 1) throw new ProductError('Could not issue a temporary password. Check that the member is active and no reset is in progress.', 409);
+  return { status: 201, body: { temporaryPassword, expiresAt } };
+}
+
+async function updateProviderPassword(env, account, value) {
+  await authRequest(env, 'admin/users/' + encodeURIComponent(account.auth_id), { password: value }, { method: 'PUT', recovery: 'update' });
+}
+
+async function finishTemporaryPassword(request, env, input) {
+  const { DB: db } = env;
+  const email = emailAddress(input.email);
+  const value = password(input.password, true);
+  const temporary = password(input.temporaryPassword);
+  if (temporary === value) throw new ProductError('Choose a password different from your temporary password.');
+  await rateLimit(request, db, 'change-temporary-password', email);
+  await ensureResetStorage(db);
+  const digest = await hashToken(temporary);
+  const now = Date.now();
+  const claim = await db.prepare(`UPDATE shelfrelay_temporary_passwords SET claimed_at = ?
+    WHERE account_id = (SELECT id FROM shelfrelay_accounts WHERE email = ? AND active = 1)
+    AND password_hash = ? AND expires_at > ? AND claimed_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM shelfrelay_password_resets r
+      WHERE r.account_id = shelfrelay_temporary_passwords.account_id AND r.claimed_at > ?)
+    RETURNING account_id`).bind(now, email, digest, now, now - resetGrantDuration).first();
+  if (!claim) throw new ProductError(temporaryPasswordProblem, 403);
+  const account = await db.prepare('SELECT auth_id FROM shelfrelay_accounts WHERE id = ? AND active = 1').bind(claim.account_id).first();
+  if (!account) throw new ProductError(temporaryPasswordProblem, 403);
+  try {
+    await updateProviderPassword(env, account, value);
+  } catch (error) {
+    if (error instanceof ProductError && [400, 429].includes(error.status)) {
+      await db.prepare('UPDATE shelfrelay_temporary_passwords SET claimed_at = NULL WHERE account_id = ? AND password_hash = ?')
+        .bind(claim.account_id, digest).run();
+    }
+    throw error;
+  }
+  await db.batch([
+    db.prepare(`INSERT INTO shelfrelay_password_resets (account_id, token_hash, expires_at, password_changed_at)
+      VALUES (?, ?, 0, ?) ON CONFLICT(account_id) DO UPDATE SET
+      expires_at = 0, claimed_at = NULL, password_changed_at = excluded.password_changed_at`)
+      .bind(claim.account_id, digest, Date.now()),
+    db.prepare('DELETE FROM shelfrelay_temporary_passwords WHERE account_id = ? AND password_hash = ?').bind(claim.account_id, digest),
+    db.prepare('DELETE FROM shelfrelay_sessions WHERE account_id = ?').bind(claim.account_id)
+  ]);
+  return { body: { ok: true } };
 }
 
 async function emailPasswordReset(request, env, input) {
@@ -224,12 +318,14 @@ async function finishPasswordReset(request, env, input) {
   const claim = await db.prepare(`UPDATE shelfrelay_password_resets SET claimed_at = ?
     WHERE token_hash = ? AND expires_at > ? AND claimed_at IS NULL
     AND account_id IN (SELECT id FROM shelfrelay_accounts WHERE active = 1)
-    RETURNING account_id`).bind(now, digest, now).first();
+    AND NOT EXISTS (SELECT 1 FROM shelfrelay_temporary_passwords t
+      WHERE t.account_id = shelfrelay_password_resets.account_id AND t.claimed_at > ?)
+    RETURNING account_id`).bind(now, digest, now, now - resetGrantDuration).first();
   if (!claim) throw new ProductError(resetLinkProblem, 403);
   const account = await db.prepare('SELECT auth_id FROM shelfrelay_accounts WHERE id = ? AND active = 1').bind(claim.account_id).first();
   if (!account) throw new ProductError(resetLinkProblem, 403);
   try {
-    await authRequest(env, 'admin/users/' + encodeURIComponent(account.auth_id), { password: value }, { method: 'PUT', recovery: 'update' });
+    await updateProviderPassword(env, account, value);
   } catch (error) {
     // An explicit password rejection is safe to retry. Leave uncertain results claimed.
     if (error instanceof ProductError && error.status === 400) {
@@ -242,6 +338,7 @@ async function finishPasswordReset(request, env, input) {
   await db.batch([
     db.prepare(`UPDATE shelfrelay_password_resets SET expires_at = 0, claimed_at = NULL, password_changed_at = ?
       WHERE token_hash = ? AND claimed_at = ?`).bind(Date.now(), digest, now),
+    db.prepare('DELETE FROM shelfrelay_temporary_passwords WHERE account_id = ?').bind(claim.account_id),
     db.prepare('DELETE FROM shelfrelay_sessions WHERE account_id = ?').bind(claim.account_id)
   ]);
   return { body: { ok: true } };
@@ -349,6 +446,9 @@ export async function accountRoute(request, env, path, readBody) {
   if (path === '/api/account/reset-password' && method === 'POST') {
     return finishPasswordReset(request, env, await readBody(request, 16384));
   }
+  if (path === '/api/account/change-temporary-password' && method === 'POST') {
+    return finishTemporaryPassword(request, env, await readBody(request, 16384));
+  }
   if (path === '/api/account/logout' && method === 'POST') {
     const key = await requestSessionKey(request);
     if (key) await db.prepare('DELETE FROM shelfrelay_sessions WHERE token_hash = ?').bind(key).run();
@@ -357,6 +457,10 @@ export async function accountRoute(request, env, path, readBody) {
   if (path === '/api/admin/members/reset-password' && method === 'POST') {
     requireAccount(await accountViewer(request, db), true);
     return emailPasswordReset(request, env, await readBody(request, 16384));
+  }
+  if (path === '/api/admin/members/temporary-password' && method === 'POST') {
+    const viewer = requireAccount(await accountViewer(request, db), true);
+    return issueTemporaryPassword(env, viewer, await readBody(request, 16384));
   }
   if (path === '/api/admin/members') {
     const viewer = requireAccount(await accountViewer(request, db), true);

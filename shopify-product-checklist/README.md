@@ -58,3 +58,9 @@ An admin can use **Team settings → Bring over existing products** to import a 
    ```
 
 An admin can then use **Team settings → Members and invitations → Email reset link** for an active account. Supabase delivers the link to the email on file. The link works once, expires under the project's Auth token expiry settings, and a successful reset signs out the member's existing ShelfRelay sessions.
+
+## Reset a password without email delivery
+
+In **Team settings → Members and invitations**, choose **Temporary password** for another active member. Confirm the reset, copy the generated password, and share it with the member privately. It appears once, expires in 24 hours, and replaces any previous temporary password. Issuing it signs the member out of ShelfRelay on all devices.
+
+The member opens the normal ShelfRelay sign-in page and enters their account email and the temporary password. They must set a new password before they can sign in to the workspace. If the temporary password expires, an admin can generate another one or send a reset email if email delivery has been configured.

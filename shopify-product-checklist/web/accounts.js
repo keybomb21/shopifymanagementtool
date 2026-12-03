@@ -28,19 +28,13 @@ function values(form) {
   return Object.fromEntries(new FormData(form));
 }
 
-function openPasswordReset(token, title, help) {
-  history.replaceState(history.state, '', location.pathname + location.search);
+function showPasswordChange(title, help, submitPassword) {
   const form = select('#reset-password-form');
   const back = select('#reset-password-return');
   const error = select('#reset-password-error');
-  title.textContent = 'Reset your password';
   back.hidden = false;
-  if (!/^[a-f0-9]{56}$/.test(token)) {
-    help.textContent = 'This reset link is invalid. Ask your admin for a new one.';
-    return;
-  }
-  help.textContent = 'Choose a new password of at least 15 characters.';
   form.hidden = false;
+  form.elements.namedItem('password').focus();
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const { password, confirm } = values(form);
@@ -52,7 +46,7 @@ function openPasswordReset(token, title, help) {
     submit.disabled = true;
     showMessage(error);
     try {
-      await requestAccount('/api/account/reset-password', 'POST', { token, password });
+      await submitPassword(password);
       form.reset();
       form.hidden = true;
       title.textContent = 'Password updated';
@@ -63,6 +57,18 @@ function openPasswordReset(token, title, help) {
       submit.disabled = false;
     }
   });
+}
+
+function openPasswordReset(token, title, help) {
+  history.replaceState(history.state, '', location.pathname + location.search);
+  title.textContent = 'Reset your password';
+  if (!/^[a-f0-9]{56}$/.test(token)) {
+    help.textContent = 'This reset link is invalid. Ask your admin for a new one.';
+    select('#reset-password-return').hidden = false;
+    return;
+  }
+  help.textContent = 'Choose a new password of at least 15 characters.';
+  showPasswordChange(title, help, password => requestAccount('/api/account/reset-password', 'POST', { token, password }));
 }
 
 export async function openAccountWorkspace({ onSession, readBrowserProducts, onImport }) {
@@ -159,7 +165,21 @@ export async function openAccountWorkspace({ onSession, readBrowserProducts, onI
     submit.disabled = toggle.disabled = true;
     showMessage(error);
     try {
-      await requestAccount(`/api/account/${mode}`, 'POST', payload);
+      const result = await requestAccount(`/api/account/${mode}`, 'POST', payload);
+      if (result.passwordChangeRequired) {
+        form.reset();
+        form.hidden = true;
+        select('#account-reset-help').hidden = true;
+        title.textContent = 'Choose a new password';
+        help.textContent = 'Before opening ShelfRelay, replace your temporary password with one of at least 15 characters.';
+        showPasswordChange(title, help, async password => {
+          await requestAccount('/api/account/change-temporary-password', 'POST', {
+            email: payload.email, temporaryPassword: payload.password, password
+          });
+          payload.password = '';
+        });
+        return;
+      }
       const destination = new URL(location.href);
       destination.hash = previousWorkspace ? 'workspace=' + encodeURIComponent(previousWorkspace) : '';
       location.replace(destination.pathname + destination.search + destination.hash);
@@ -191,6 +211,67 @@ function showSession(viewer, { readBrowserProducts, onImport }) {
   connectAdminPanel({ readBrowserProducts, onImport });
 }
 
+function connectTemporaryPasswordDialog() {
+  const dialog = select('#temporary-password-dialog');
+  const memberLabel = select('#temporary-password-member');
+  const guidance = select('#temporary-password-guidance');
+  const result = select('#temporary-password-result');
+  const password = select('#temporary-password-value');
+  const status = select('#temporary-password-status');
+  const error = select('#temporary-password-error');
+  const generate = select('#generate-temporary-password');
+  const close = select('#close-temporary-password');
+  let member;
+
+  dialog.addEventListener('cancel', event => {
+    if (generate.disabled) event.preventDefault();
+  });
+  dialog.addEventListener('close', () => {
+    password.value = '';
+    member = null;
+  });
+  generate.addEventListener('click', async () => {
+    generate.disabled = close.disabled = true;
+    showMessage(error);
+    try {
+      const { temporaryPassword } = await requestAccount('/api/admin/members/temporary-password', 'POST', { id: member.id });
+      guidance.textContent = 'Share this password privately with the member. It expires in 24 hours and disappears when you close this window.';
+      password.value = temporaryPassword;
+      close.textContent = 'Done';
+      result.hidden = false;
+      generate.hidden = true;
+      password.focus();
+      password.select();
+    } catch (failure) {
+      showMessage(error, failure.message);
+    } finally {
+      generate.disabled = close.disabled = false;
+    }
+  });
+  select('#copy-temporary-password').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(password.value);
+      showMessage(status, 'Temporary password copied.');
+    } catch {
+      password.focus();
+      password.select();
+      showMessage(status, 'Use your copy shortcut to copy the temporary password.');
+    }
+  });
+
+  return account => {
+    member = account;
+    memberLabel.textContent = `${account.name} · ${account.email}`;
+    guidance.textContent = 'This signs the member out on all devices. They’ll use the temporary password to choose a new one before returning to the workspace.';
+    result.hidden = true;
+    generate.hidden = false;
+    close.textContent = 'Cancel';
+    showMessage(error);
+    showMessage(status);
+    dialog.showModal();
+  };
+}
+
 function connectAdminPanel({ readBrowserProducts, onImport }) {
   const dialog = select('#accounts-dialog');
   const members = select('#account-roster');
@@ -200,6 +281,7 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
   const link = select('#account-invite-link');
   const inviteForm = select('#new-account-invite');
   const manage = select('#manage-accounts');
+  const openTemporaryPassword = connectTemporaryPasswordDialog();
 
   async function run(button, operation) {
     button.disabled = true;
@@ -252,6 +334,16 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
           }
         });
         actions.append(reset);
+        if (member.id !== viewer.id) {
+          const temporary = document.createElement('button');
+          temporary.type = 'button';
+          temporary.className = 'button';
+          temporary.textContent = 'Temporary password';
+          temporary.setAttribute('aria-label', `Temporary password for ${member.name}`);
+          temporary.setAttribute('aria-haspopup', 'dialog');
+          temporary.addEventListener('click', () => openTemporaryPassword(member));
+          actions.append(temporary);
+        }
         row.append(actions, resetFeedback);
       }
       if (member.id === viewer.id) {

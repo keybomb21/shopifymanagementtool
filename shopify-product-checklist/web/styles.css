@@ -901,6 +901,10 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 .account-reset-guidance { margin: 0 0 14px; }
 .account-reset-feedback { margin: 0; }
 .account-reset-feedback[data-error] { color: var(--danger, #9f1239); }
+#temporary-password-member { margin-bottom: 0; font-weight: 650; }
+#temporary-password-guidance { margin-bottom: 16px; }
+#temporary-password-status { margin: 0; }
+#temporary-password-dialog .dialog-actions { flex-wrap: wrap; margin-top: 16px; }
 
 .product-workflow-actions {
   display: flex;

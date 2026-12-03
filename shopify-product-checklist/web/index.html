@@ -35,7 +35,7 @@
     </form>
     <details id="account-reset-help" hidden>
       <summary>Forgot your password?</summary>
-      <p>Ask a ShelfRelay admin to email a reset link to your registered email address.</p>
+      <p>Ask a ShelfRelay admin for a temporary password or an email reset link.</p>
     </details>
     <form class="account-form" id="reset-password-form" hidden>
       <label class="field-label">New password
@@ -692,7 +692,7 @@ What’s included (if applicable):</pre>
     </section>
     <section class="account-section" aria-labelledby="account-roster-heading">
       <h3 id="account-roster-heading">Members and invitations</h3>
-      <p class="account-reset-guidance">When a member requests a password change, email a reset link to their registered address.</p>
+      <p class="account-reset-guidance">When a member requests a password change, generate a temporary password or email them a reset link.</p>
       <ul class="account-roster" id="account-roster"></ul>
     </section>
     <section class="account-section" aria-labelledby="account-import-heading">
@@ -710,6 +710,24 @@ What’s included (if applicable):</pre>
     <p class="dialog-error" id="account-admin-error" role="alert" hidden></p>
     <p class="share-feedback" id="account-admin-feedback" role="status"></p>
     <form class="dialog-actions" method="dialog"><button type="submit">Close</button></form>
+  </dialog>
+
+  <dialog id="temporary-password-dialog" aria-labelledby="temporary-password-title">
+    <h2 id="temporary-password-title">Temporary password</h2>
+    <p id="temporary-password-member"></p>
+    <p id="temporary-password-guidance"></p>
+    <div id="temporary-password-result" class="account-form" hidden>
+      <label class="field-label">Temporary password
+        <input class="field-control" id="temporary-password-value" readonly autocomplete="off" spellcheck="false">
+      </label>
+      <button class="button" id="copy-temporary-password" type="button">Copy password</button>
+      <p class="account-reset-feedback" id="temporary-password-status" role="status" hidden></p>
+    </div>
+    <p class="dialog-error" id="temporary-password-error" role="alert" hidden></p>
+    <form class="dialog-actions" method="dialog">
+      <button id="close-temporary-password" type="submit" autofocus>Cancel</button>
+      <button class="button button-primary" id="generate-temporary-password" type="button">Generate and sign out member</button>
+    </form>
   </dialog>
 
   <template id="upload-row-template">
