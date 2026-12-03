@@ -1,0 +1,17 @@
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+
+const sources = {
+  '/': 'web/index.html',
+  '/styles.css': 'web/styles.css',
+  '/app.js': 'web/app.js',
+  '/products.js': 'web/products.js'
+};
+
+const assets = Object.fromEntries(await Promise.all(
+  Object.entries(sources).map(async ([route, file]) => [route, await readFile(file, 'utf8')])
+));
+const worker = await readFile('server/worker.js', 'utf8');
+await mkdir('dist/server', { recursive: true });
+await writeFile('dist/server/index.js', 'const assets = ' + JSON.stringify(assets) + ';\n' + worker);
+await copyFile('web/products.js', 'dist/server/products.js');
+await copyFile('server/qa-team.js', 'dist/server/qa-team.js');

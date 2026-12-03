@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Review important fields after uploading a Shopify product.">
+  <meta name="theme-color" content="#182534">
+  <title>Shopify Product Checklist</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" aria-label="Product workspace">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><span class="clipboard"></span></span>
+        <div>
+          <p class="brand-name">Product Review</p>
+          <p class="brand-context">Shopify checklist</p>
+        </div>
+      </div>
+
+      <button class="new-button" id="new-product" type="button"><span class="plus" aria-hidden="true"></span> New product</button>
+
+      <nav aria-labelledby="products-heading">
+        <h2 class="products-heading" id="products-heading">Your products</h2>
+        <ul class="product-list" id="products"></ul>
+      </nav>
+    </aside>
+
+    <main>
+      <div class="content">
+        <div class="workspace-toolbar">
+          <nav class="view-switch" aria-label="Workspace views">
+            <button type="button" data-view="checklist" aria-pressed="true">Checklist</button>
+            <button type="button" data-view="qa" aria-pressed="false">QA review</button>
+          </nav>
+          <div class="workspace-actions">
+            <p id="save-status" class="save-status" role="status" hidden></p>
+            <button type="button" class="button button-primary" id="share-workspace">Share workspace</button>
+            <a class="button" id="team-sign-out" target="_top" hidden>Sign out</a>
+          </div>
+        </div>
+        <section class="card team-gate" id="team-gate" aria-labelledby="team-gate-heading" hidden>
+          <h1 id="team-gate-heading">Team workspace</h1>
+          <p id="team-gate-message"></p>
+          <a class="button button-primary" id="team-sign-in" target="_top" hidden>Sign in with ChatGPT</a>
+          <form id="accept-invite" hidden>
+            <label class="field-label" for="invite-code">Invitation code</label>
+            <div class="team-invite-input">
+              <input id="invite-code" class="field-control" type="text" autocomplete="off" spellcheck="false" required maxlength="40">
+              <button class="button button-primary" type="submit">Join workspace</button>
+            </div>
+            <p class="dialog-error" id="join-error" role="alert" hidden></p>
+          </form>
+          <a class="personal-link" href="/">Open personal checklist</a>
+        </section>
+        <section id="checklist-view" aria-labelledby="checklist-view-heading">
+        <header class="page-heading">
+          <div>
+            <h1 id="checklist-view-heading" tabindex="-1">Product upload checklist</h1>
+            <p id="checklist-overview-intro">Select a product to open its upload checklist.</p>
+            <p id="checklist-detail-intro" hidden>Review your product in Shopify, then tick off each field you’ve checked.</p>
+          </div>
+          <button class="button" id="all-products" type="button" hidden>Back to product list</button>
+        </header>
+
+        <div class="card product-queue" id="checklist-overview">
+          <form class="upload-filters" id="upload-filters" aria-label="Filter product checklists">
+            <div class="upload-filter-grid">
+              <div class="upload-filter-search">
+                <label class="field-label" for="upload-search">Search products</label>
+                <input class="field-control" id="upload-search" name="search" type="search" placeholder="Product name" autocomplete="off">
+              </div>
+              <div>
+                <label class="field-label" for="upload-filter-store">Store</label>
+                <select class="field-control status-select" id="upload-filter-store" name="store">
+                  <option value="all">All stores</option>
+                  <option value="">Unassigned</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="upload-filter-shopify">Shopify status</label>
+                <select class="field-control status-select" id="upload-filter-shopify" name="shopifyStatus">
+                  <option value="all">All statuses</option>
+                  <option value="">Not set</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="upload-filter-uploader">Uploaded by</label>
+                <select class="field-control status-select" id="upload-filter-uploader" name="uploader">
+                  <option value="all">All uploaders</option>
+                  <option value="">Unassigned</option>
+                </select>
+              </div>
+              <div>
+                <span class="field-label" id="upload-filter-qa-label">QA status</span>
+                <details id="upload-filter-qa">
+                  <summary class="field-control status-select qa-filter-summary" aria-labelledby="upload-filter-qa-label upload-qa-selection">
+                    <span id="upload-qa-selection">All statuses</span>
+                  </summary>
+                  <fieldset class="qa-filter-options">
+                    <legend class="sr-only">QA statuses to show</legend>
+                    <label class="qa-filter-option qa-filter-all">
+                      <input type="checkbox" id="upload-qa-all" checked>
+                      All statuses
+                    </label>
+                    <div id="upload-qa-options"></div>
+                  </fieldset>
+                </details>
+              </div>
+              <div>
+                <label class="field-label" for="upload-filter-progress">Checklist progress</label>
+                <select class="field-control status-select" id="upload-filter-progress" name="progress">
+                  <option value="all">Any progress</option>
+                  <option value="incomplete">Incomplete</option>
+                  <option value="complete">Completed</option>
+                </select>
+              </div>
+            </div>
+            <div class="upload-filter-footer">
+              <p id="upload-result-count" role="status"></p>
+              <button class="button" id="clear-upload-filters" type="button" disabled>Clear filters</button>
+            </div>
+          </form>
+          <table class="product-table upload-table" id="upload-table" aria-label="Product upload checklists" role="table" hidden>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">Product Name</th>
+                <th scope="col" role="columnheader">Shopify Status</th>
+                <th scope="col" role="columnheader">Uploaded By</th>
+                <th scope="col" role="columnheader">Review Progress</th>
+                <th scope="col" role="columnheader">What’s Missing</th>
+                <th scope="col" role="columnheader">QA Status</th>
+                <th scope="col" role="columnheader">QA Checked by</th>
+              </tr>
+            </thead>
+            <tbody id="upload-rows" role="rowgroup"></tbody>
+          </table>
+          <div class="empty upload-empty" id="upload-empty" role="status">
+            <h2>No products yet</h2>
+            <p>Add a product to start its checklist.</p>
+          </div>
+        </div>
+        <div id="checklist-content" hidden>
+        <div class="overview">
+          <section class="card identity" aria-labelledby="identity-heading">
+            <div class="identity-head">
+              <h2 id="identity-heading">Current product</h2>
+              <button class="delete-button" id="delete-product" type="button">Delete checklist</button>
+            </div>
+            <div class="identity-fields">
+              <div>
+                <label class="field-label" for="product-name">Product name</label>
+                <input class="field-control" id="product-name" type="text" placeholder="Enter a product name" maxlength="160" autocomplete="off">
+              </div>
+              <div>
+                <label class="field-label" for="shopify-status">Shopify status</label>
+                <select class="field-control status-select" id="shopify-status">
+                  <option value="">Select status</option>
+                  <option value="active">Active</option>
+                  <option value="draft">Draft</option>
+                  <option value="unlisted">Unlisted</option>
+                  <option value="archived">Archived</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="uploader">Uploaded by</label>
+                <select class="field-control status-select" id="uploader"></select>
+              </div>
+              <div>
+                <label class="field-label" for="product-store">Store</label>
+                <select class="field-control status-select" id="product-store">
+                  <option value="">Select store</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <section class="progress-card" aria-labelledby="progress-heading">
+            <div class="progress-top">
+              <h2 id="progress-heading">Review progress</h2>
+              <span class="progress-pill" id="progress-pill">0%</span>
+            </div>
+            <div class="progress-summary" role="status">
+              <span class="progress-number" id="progress-number">0</span>
+              <span class="progress-caption">items checked</span>
+            </div>
+            <progress class="progress-track" id="progress-track" value="0" aria-labelledby="progress-heading"></progress>
+          </section>
+        </div>
+
+        <section aria-labelledby="checklist-heading">
+          <div class="checklist-head">
+            <h2 id="checklist-heading">Checklist</h2>
+            <label class="filter"><input id="unchecked-only" type="checkbox"> Show unchecked only</label>
+          </div>
+          <div class="groups" id="groups"></div>
+          <div class="card empty" id="complete-message" hidden>
+            <h3>All items checked</h3>
+            <p>Turn off the filter to review your answers.</p>
+          </div>
+        </section>
+        </div>
+        </section>
+
+        <section id="qa-view" aria-labelledby="qa-heading" hidden>
+          <header class="page-heading qa-heading">
+            <div>
+              <h1 id="qa-heading">Product QA</h1>
+              <p>Review uploads, record decisions and leave notes for rework.</p>
+            </div>
+            <button class="button" type="button" id="refresh-workspace" hidden>Refresh workspace</button>
+          </header>
+          <div class="qa-filters" id="qa-filters" role="group" aria-label="Filter by QA status">
+            <button type="button" data-filter="all" aria-pressed="true">All products <span></span></button>
+            <button type="button" data-filter="pending" aria-pressed="false">Pending review <span></span></button>
+            <button type="button" data-filter="approved" aria-pressed="false">Approved <span></span></button>
+            <button type="button" data-filter="rework" aria-pressed="false">Rework <span></span></button>
+            <button type="button" data-filter="cancelled" aria-pressed="false">Cancelled <span></span></button>
+          </div>
+          <div class="card product-queue">
+            <div class="qa-table-top">
+              <h2>Products</h2>
+              <div class="qa-table-controls">
+                <label class="sr-only" for="qa-scope">Filter products by person</label>
+                <select class="field-control status-select qa-search" id="qa-scope">
+                  <option value="all">Everyone</option>
+                  <option value="my-uploads" hidden disabled>My uploads</option>
+                  <option value="my-reviews" hidden disabled>My QA reviews</option>
+                  <optgroup label="Uploaded by" id="qa-uploaders"></optgroup>
+                </select>
+                <div class="qa-search-wrap">
+                  <label class="sr-only" for="qa-search">Search products</label>
+                  <input class="field-control qa-search" id="qa-search" type="search" placeholder="Search products" autocomplete="off">
+                </div>
+              </div>
+            </div>
+            <table class="product-table" id="qa-table" aria-label="Product QA reviews" role="table" hidden>
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">Product</th>
+                  <th scope="col" role="columnheader">Uploaded by</th>
+                  <th scope="col" role="columnheader">Shopify status</th>
+                  <th scope="col" role="columnheader">Checklist</th>
+                  <th scope="col" role="columnheader">QA status</th>
+                  <th scope="col" role="columnheader">QA by</th>
+                  <th scope="col" role="columnheader">Rework notes</th>
+                  <th scope="col" role="columnheader"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody id="qa-rows" role="rowgroup"></tbody>
+            </table>
+            <div class="empty qa-empty" id="qa-empty" role="status"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-heading" aria-describedby="delete-description">
+    <form method="dialog">
+      <h2 id="delete-heading">Delete this checklist?</h2>
+      <p id="delete-description"></p>
+      <div class="dialog-actions">
+        <button value="cancel" autofocus>Cancel</button>
+        <button class="danger" value="delete">Delete checklist</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="review-dialog" aria-labelledby="review-heading" aria-describedby="review-product">
+    <form id="review-form">
+      <h2 id="review-heading">Review product</h2>
+      <p id="review-product"></p>
+      <div class="review-fields">
+        <div>
+          <label class="field-label" for="review-status">QA status</label>
+          <select class="field-control status-select" id="review-status" autofocus></select>
+        </div>
+        <div>
+          <label class="field-label" for="qa-checked-by">Checked by</label>
+          <select class="field-control status-select" id="qa-checked-by"></select>
+        </div>
+      </div>
+      <p class="review-identity" id="review-identity" hidden></p>
+      <section class="review-checklist" aria-labelledby="qa-checklist-heading">
+        <div class="checklist-head">
+          <h3 id="qa-checklist-heading">QA checklist</h3>
+          <span class="group-count qa-count" id="qa-checklist-progress" role="status"></span>
+        </div>
+        <div class="groups" id="qa-check-groups"></div>
+      </section>
+      <div class="review-notes" id="review-notes" hidden>
+        <label class="field-label" for="rework-note">What needs rework?</label>
+        <textarea class="field-control" id="rework-note" rows="4" placeholder="Describe what needs fixing or adding."></textarea>
+      </div>
+      <p class="dialog-error" id="review-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" id="review-close">Close</button>
+        <button type="submit" class="button button-primary" id="review-save">Save review</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="upload-rework-dialog" aria-labelledby="upload-rework-heading" aria-describedby="upload-rework-product">
+    <form method="dialog">
+      <h2 id="upload-rework-heading">Rework notes</h2>
+      <p id="upload-rework-product"></p>
+      <p id="upload-rework-note"></p>
+      <div class="dialog-actions">
+        <button type="submit" autofocus>Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="description-prompt-dialog" aria-labelledby="description-prompt-heading" aria-describedby="description-prompt-intro">
+    <form method="dialog">
+      <h2 id="description-prompt-heading">Product Description prompt</h2>
+      <p id="description-prompt-intro">Please enter this prompt to your preferred AI workspace (Claude, CHATGPT, GEMINI is acceptable. CHATGPT is PREFERRED):</p>
+      <pre id="description-prompt-text" tabindex="0" aria-label="Prompt text">Write a Shopify-ready product description for Garden Art Australia using the product details below. Follow the Kingland listing format: one short opening paragraph followed by a labelled bullet list.
+
+Opening paragraph
+- Use the full product title, including the colour if supplied.
+- In 1–2 sentences, highlight a confirmed product detail and describe how the item fits into an outdoor space.
+- Use natural Australian English, including “aluminium” and “colour”. Keep the tone simple, practical and understated. Vary the wording for each product.
+
+Specifications
+Use only the applicable labels, in this order:
+1. Frame
+2. Backrest &amp; Seat, Tabletop, or Material Detail
+3. Dimensions
+4. Package size
+5. Additional Feature
+6. Capacity
+7. What’s Included, if supplied
+
+- Use “Material Detail” when a material is specified but its location on the product is unclear.
+- Write “Additional Feature” as one short sentence about a confirmed feature and its practical benefit. Omit it if there’s nothing distinct to add.
+- Convert mm to cm and use the × symbol. Keep the original dimension order and retain any supplied labels such as D, W and H. Use Ø when a measurement is explicitly identified as a diameter. If you infer the unit, state the assumption briefly outside the HTML.
+- Include comfortable seating capacity for dining tables, bar tables, bar stools, chairs, sofas and other seating products. Use “1 person” or “X people”. If estimating table capacity, label it as an estimate and consider chair width and leg clearance. Omit Capacity where seating does not apply, such as for coffee tables or side tables.
+- For sets, list the supplied quantities and inclusions. Clearly identify which component each product or package measurement belongs to.
+- Use only supplied product facts. Leave out unconfirmed claims about weather resistance, durability, warranties and delivery. Briefly flag any conflicting details outside the HTML.
+
+Output
+Return one HTML code block ready to paste into Shopify. Use &lt;p&gt; for the opening paragraph and &lt;ul&gt;, &lt;li&gt; and &lt;strong&gt; for the labelled bullets. Put any necessary assumptions or discrepancies outside the code block.
+
+Product title:
+Product description:
+Product dimensions:
+Package dimensions:
+Confirmed seating capacity (if available):
+What’s included (if applicable):</pre>
+      <div class="prompt-actions">
+        <p id="description-prompt-feedback" role="status"></p>
+        <div class="dialog-actions">
+          <button type="submit">Close</button>
+          <button type="button" class="button button-primary" id="copy-description-prompt" autofocus>Copy prompt</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="share-dialog" aria-labelledby="share-heading">
+    <h2 id="share-heading">Share workspace</h2>
+    <p id="share-description">Anyone with the workspace link can view and edit its products and QA reviews.</p>
+    <div id="share-start">
+      <p>Create a shared workspace with a copy of the products and reviews in this browser.</p>
+      <div class="dialog-actions">
+        <button type="button" data-close-share>Close</button>
+        <button type="button" class="button button-primary" id="create-workspace">Create shared workspace</button>
+      </div>
+    </div>
+    <div id="share-ready" hidden>
+      <label class="field-label" for="workspace-link">Workspace link</label>
+      <input class="field-control" id="workspace-link" type="url" readonly>
+      <p id="share-feedback" class="share-feedback" role="status"></p>
+      <section class="team-members" id="team-members" aria-labelledby="team-members-heading" hidden>
+        <h3 id="team-members-heading">Team members</h3>
+        <ul id="team-roster"></ul>
+        <div id="issued-invite" hidden>
+          <label class="field-label" for="issued-code" id="issued-label">Invitation code</label>
+          <input class="field-control" id="issued-code" readonly>
+          <p class="share-feedback">Send them this code and the workspace link. The code expires in seven days and can be used once.</p>
+        </div>
+      </section>
+      <div class="dialog-actions">
+        <button type="button" data-close-share>Close</button>
+        <button type="button" class="button button-primary" id="copy-workspace">Copy link</button>
+      </div>
+      <a class="personal-link" href="/">Open personal checklist</a>
+    </div>
+    <p class="dialog-error" id="share-error" role="alert" hidden></p>
+  </dialog>
+
+  <template id="upload-row-template">
+    <tr role="row">
+      <td role="cell" class="upload-name"><button class="product-name-link" type="button"></button></td>
+      <td role="cell" data-label="Shopify Status" class="upload-shopify"></td>
+      <td role="cell" data-label="Uploaded By" class="upload-uploader"></td>
+      <td role="cell" data-label="Review Progress" class="upload-review-progress">
+        <span class="upload-progress-count"></span>
+        <progress class="upload-progress-track"></progress>
+      </td>
+      <td role="cell" data-label="What’s Missing" class="upload-missing"></td>
+      <td role="cell" data-label="QA Status" class="upload-qa-status">
+        <div class="upload-qa-controls"><span class="qa-badge"></span></div>
+      </td>
+      <td role="cell" data-label="QA Checked by" class="upload-qa-checked-by"></td>
+    </tr>
+  </template>
+
+  <template id="qa-row-template">
+    <tr role="row">
+      <td role="cell" class="qa-name"><button class="product-name-link" type="button"></button></td>
+      <td role="cell" data-label="Uploaded by" class="qa-uploader"></td>
+      <td role="cell" data-label="Shopify status"><span class="qa-shopify"></span></td>
+      <td role="cell" data-label="Checklist">
+        <span class="qa-count upload-count"></span>
+        <span class="qa-count review-count"></span>
+      </td>
+      <td role="cell" data-label="QA status"><span class="qa-badge"></span></td>
+      <td role="cell" data-label="QA by" class="qa-reviewer">
+        <span class="qa-reviewed-by"></span>
+        <span class="qa-checked-by" hidden></span>
+      </td>
+      <td role="cell" data-label="Rework notes" class="qa-note"><span></span></td>
+      <td role="cell" class="qa-review"><button class="button" type="button">Review</button></td>
+    </tr>
+  </template>
+
+  <template id="product-template">
+    <li>
+      <button class="product-link" type="button">
+        <span class="product-initial" aria-hidden="true"></span>
+        <span class="product-link-text">
+          <span class="product-link-name"></span>
+          <span class="product-link-progress"></span>
+        </span>
+      </button>
+    </li>
+  </template>
+
+  <template id="group-template">
+    <section class="card group">
+      <div class="group-heading">
+        <span class="group-icon" aria-hidden="true"><span></span></span>
+        <h3></h3>
+        <span class="group-count"></span>
+      </div>
+      <div class="group-items"></div>
+    </section>
+  </template>
+
+  <template id="row-template">
+    <div class="check-row">
+      <label class="check-label">
+        <input class="item-box" type="checkbox">
+        <span>
+          <span class="item-title"></span>
+          <span class="item-tip"></span>
+        </span>
+      </label>
+    </div>
+  </template>
+
+  <template id="info-button-template">
+    <button class="info-button" type="button" aria-haspopup="dialog">
+      <span aria-hidden="true">i</span>
+    </button>
+  </template>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
