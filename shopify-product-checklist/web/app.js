@@ -44,6 +44,8 @@ const csvSubmit = select('#csv-submit');
 const csvClose = select('#csv-close');
 const filter = select('#unchecked-only');
 const saveStatus = select('#save-status');
+const accountMenu = select('#account-menu');
+const accountMenuTrigger = accountMenu.querySelector('summary');
 const progressNumber = select('#progress-number');
 const progressPill = select('#progress-pill');
 const progressTrack = select('#progress-track');
@@ -168,7 +170,7 @@ function setSaveStatus(message, { error = false, busy = false } = {}) {
   saveStatus.toggleAttribute('data-error', error);
   saveStatus.toggleAttribute('data-busy', busy);
   if (saveStatus.textContent !== message) saveStatus.textContent = message;
-  saveStatus.hidden = false;
+  saveStatus.hidden = !message;
 }
 
 function savePersonal() {
@@ -649,10 +651,7 @@ function showAccessGate(error) {
 }
 
 function workspaceStatus() {
-  if (accountMode && workspaceViewer) {
-    const role = workspaceViewer.role === 'admin' ? 'Admin' : 'Product Manager';
-    return workspaceViewer.name + ' · ' + role;
-  }
+  if (accountMode) return '';
   return workspaceViewer ? 'Signed in as ' + teamLabels[workspaceViewer.id] : 'Shared workspace';
 }
 
@@ -1189,6 +1188,8 @@ function addAccountLabels(accounts = []) {
 
 function setAccountPermissions(viewer) {
   const admin = viewer?.role === 'admin';
+  select('#member-actions').hidden = !viewer;
+  select('#account-menu-name').textContent = viewer ? viewer.name + ' · ' + (admin ? 'Admin' : 'Product Manager') : '';
   deleteButton.hidden = !admin;
   uploaderSelect.disabled = !admin;
   checkedBySelect.disabled = true;
@@ -1207,6 +1208,23 @@ if (accountMode) {
   csvImportButton.hidden = csvExportButton.hidden = false;
   csvImportButton.disabled = csvExportButton.disabled = true;
   newButton.disabled = true;
+  accountMenu.addEventListener('click', event => {
+    if (!event.target.closest('.account-menu-panel button')) return;
+    accountMenuTrigger.focus();
+    accountMenu.open = false;
+  }, { capture: true });
+  accountMenu.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !accountMenu.open) return;
+    event.preventDefault();
+    accountMenu.open = false;
+    accountMenuTrigger.focus();
+  });
+  accountMenu.addEventListener('focusout', event => {
+    if (event.relatedTarget && !accountMenu.contains(event.relatedTarget)) accountMenu.open = false;
+  });
+  document.addEventListener('click', event => {
+    if (!accountMenu.contains(event.target)) accountMenu.open = false;
+  });
   openAccountWorkspace({
     readBrowserProducts: () => loadPersonal().products,
     onImport: () => refreshWorkspace(),

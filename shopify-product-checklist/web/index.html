@@ -61,19 +61,26 @@
           </nav>
           <div class="workspace-actions">
             <p id="save-status" class="save-status" role="status" hidden></p>
-            <button type="button" class="button" id="open-csv-import" hidden>Import CSV</button>
-            <button type="button" class="button" id="export-qa-csv" hidden>Export QA CSV</button>
-            <button type="button" class="button notification-toggle" id="open-notifications" aria-label="Notifications"
-              aria-haspopup="dialog" aria-controls="notification-dialog" title="Notifications" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor"
-                stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/>
-                <path d="M10 21h4"/>
-              </svg>
-              <span id="notification-unread" aria-hidden="true" hidden></span>
-            </button>
-            <button type="button" class="button" id="manage-accounts" hidden>Team settings</button>
-            <button type="button" class="button" id="account-sign-out" hidden>Sign out</button>
+            <div class="member-actions" id="member-actions" hidden>
+              <button type="button" class="button notification-toggle" id="open-notifications" aria-label="Notifications"
+                aria-haspopup="dialog" aria-controls="notification-dialog" title="Notifications" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor"
+                  stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/>
+                  <path d="M10 21h4"/>
+                </svg>
+                <span id="notification-unread" aria-hidden="true" hidden></span>
+              </button>
+              <details class="account-menu" id="account-menu">
+                <summary class="button"><span id="account-menu-name"></span></summary>
+                <div class="account-menu-panel">
+                  <button type="button" id="open-csv-import" hidden>Import CSV</button>
+                  <button type="button" id="export-qa-csv" hidden>Export QA CSV</button>
+                  <button type="button" id="manage-accounts" hidden>Team settings</button>
+                  <button type="button" id="account-sign-out" hidden>Sign out</button>
+                </div>
+              </details>
+            </div>
             <button type="button" class="button button-primary" id="share-workspace">Share workspace</button>
             <a class="button" id="team-sign-out" target="_top" hidden>Sign out</a>
           </div>
