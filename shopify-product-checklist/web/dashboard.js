@@ -1,4 +1,5 @@
 import { checklistProgress, isProductUploader, qaLabels, shopifyLabels, storeLabels, teamLabels } from './products.js';
+import { animateEntrance } from './motion.js';
 
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
 const button=(text,fn,cls='dash-link')=>{const b=el('button',text,cls);b.type='button';b.addEventListener('click',fn);return b};
@@ -36,14 +37,12 @@ export function connectDashboard({viewer,products,ready,request,canProducts,canM
   let animateNextEntry=false;
   function enter(){ animateNextEntry=true; }
   function animateMetrics(grid){
-    // Animate only the four small summary cards, once per explicit page entry.
-    // Background polling and ordinary data refreshes never schedule motion.
-    if(!animateNextEntry || !ready() || document.querySelector('#dashboard-view')?.hidden)return;
+    // Wait until both the product records and the dashboard briefing are ready.
+    // Otherwise the async refresh replaces the animated cards almost immediately.
+    if(!animateNextEntry || !ready() || loadedViewer!==viewer()?.id || Date.now()-lastLoad>=30000 ||
+        document.querySelector('#dashboard-view')?.hidden)return;
     animateNextEntry=false;
-    if(typeof window.matchMedia!=='function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    [...grid.children].slice(0,4).forEach((card,index)=>{
-      if(typeof card.animate==='function')card.animate([{opacity:0.78,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:180,delay:index*18,easing:'cubic-bezier(.2,.7,.2,1)',fill:'backwards'});
-    });
+    animateEntrance(grid.children,{duration:290,distance:14,stagger:38,limit:4,opacity:.30});
   }
   function panel(title,sub,action){const p=el('section',null,'card dash-panel'),h=el('div',null,'dash-panel-header'),left=el('div');const ids={'Needs your attention':'attention','My QA assignments':'assignments','All products by status':'statuses','Marketing briefing':'marketing','Recent changelogs':'changelogs','Recent unread notifications':'notifications'};if(ids[title]){p.id='dashboard-'+ids[title];p.tabIndex=-1;}left.append(el('h2',title));if(sub)left.append(el('p',sub,'dash-muted'));h.append(left);if(action)h.append(action);p.append(h);return p}
   const empty=text=>el('p',text,'dash-empty');

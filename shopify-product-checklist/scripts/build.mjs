@@ -11,7 +11,8 @@ const sources = {
   '/changelog.js': 'web/changelog.js',
   '/profiles.js': 'web/profiles.js',
   '/marketing.js': 'web/marketing.js',
-  '/dashboard.js': 'web/dashboard.js'
+  '/dashboard.js': 'web/dashboard.js',
+  '/motion.js': 'web/motion.js'
 };
 
 const assets = Object.fromEntries(await Promise.all(

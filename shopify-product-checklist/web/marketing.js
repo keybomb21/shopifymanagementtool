@@ -1,3 +1,5 @@
+import { animateEntrance } from './motion.js';
+
 const stages = ['Backlog', 'In Progress', 'For Review', 'Approved', 'Scheduled', 'Published'];
 const types = ['Post', 'Product promotion', 'Paid campaign', 'Creative asset'];
 const stores = ['Garden Art', 'Jardin de Chloe', 'Overstock Furnitures'];
@@ -49,7 +51,12 @@ export function connectMarketing({viewer,products}){
   const refresh=iconButton('refresh','Refresh',load,'button mk-refresh');const clearFilters=button('Clear filters',()=>{store='';search='';storeFilter.value='';searchInput.value='';render()},'mk-link');clearFilters.hidden=true;
   toolbar.append(searchWrap,storeFilter,clearFilters,refresh);
   main.append(header,toolbar,status,editor,body);workspace.replaceChildren(main);document.querySelector('#sidebar-marketing').replaceChildren(sidebar);
-  function switchView(id){if(editing&&!confirm('Discard unsaved marketing item changes?'))return;const changed=id!==view;closeEditor();view=id;render();if(changed&&typeof window.matchMedia==='function'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches&&typeof headingText.animate==='function'){headingText.getAnimations?.().forEach(animation=>animation.cancel());headingText.animate([{opacity:.8,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:150,easing:'ease-out'});}}
+  function switchView(id){
+    if(editing&&!confirm('Discard unsaved marketing item changes?'))return;
+    const changed=id!==view;
+    closeEditor();view=id;render();
+    if(changed)animateEntrance([headingText,...body.querySelectorAll('.mk-metric, .mk-panel-heading, .mk-lane-heading')],{duration:275,distance:12,stagger:30,limit:4});
+  }
   function defaultRecord(){return {type:view==='Paid Ads Campaigns'?'Paid campaign':view==='Product Marketing Board'?'Product promotion':view==='Creative Assets'?'Creative asset':'Post',store};}
   async function load(){
     if(loading)return loading;const current=++generation;refresh.disabled=true;
@@ -124,6 +131,7 @@ export function connectMarketing({viewer,products}){
     const error=el('p',null,'mk-form-error');error.setAttribute('role','alert');const actions=el('div',null,'mk-form-actions');const save=el('button','Save item','button button-primary');save.type='submit';actions.append(button('Cancel',closeEditor),save);if(record.id&&viewer()?.role==='admin')actions.prepend(button('Delete',async()=>{if(!confirm('Delete this marketing item?'))return;try{await api({id:record.id,action:'delete'});closeEditor();await load()}catch(e){error.textContent=e.message}},'mk-link mk-danger'));form.append(error,actions);
     form.onsubmit=async e=>{e.preventDefault();save.disabled=true;error.textContent='';try{await api({...Object.fromEntries(new FormData(form)),id:record.id,updatedAt:record.updatedAt});closeEditor();await load()}catch(e){error.textContent=e.message}finally{save.disabled=false}};
     editor.append(form);editor.scrollIntoView({block:'start'});inputs.title.focus({preventScroll:true});
+    animateEntrance([top,...form.querySelectorAll('.mk-form-section')],{duration:260,distance:10,stagger:25,limit:3});
   }
   render();
   return {load,render,clear,loaded:()=>loaded};

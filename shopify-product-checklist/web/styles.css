@@ -1353,38 +1353,31 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 @media(max-width:1050px){.dash-attention-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:750px){.dash-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-attention-grid,.dash-two{grid-template-columns:1fr}.dash-panel{padding:14px}.dash-metric{padding:12px}.dash-brief-counts{gap:6px}.dash-brief-counts>div{padding:8px}}
 
-/* Lightweight motion: small surfaces only; no animated layout, perpetual effects,
-   global will-change layers, scroll listeners, or third-party animation library. */
+/* Visible but finite micro-interactions. Entrance motion is triggered by the
+   workspace router, not by polling or CSS layout changes. */
+.view-switch button { position:relative; }
+.view-switch button::after { content:""; position:absolute; height:2px; border-radius:2px; bottom:2px; left:24%; right:24%; background:#548568; transform:scaleX(0); opacity:0; pointer-events:none; }
+.view-switch button[aria-pressed=true]::after { transform:scaleX(1); opacity:1; }
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes sr-heading-enter {
-    from { opacity:.82; transform:translateY(5px); }
-    to { opacity:1; transform:translateY(0); }
-  }
-  #dashboard-view:not([hidden]) > .page-heading,
-  #marketing-view:not([hidden]) > .page-heading,
-  #checklist-view:not([hidden]) > .page-heading,
-  #qa-view:not([hidden]) > .page-heading {
-    animation:sr-heading-enter 165ms cubic-bezier(.2,.7,.2,1);
-  }
-  .view-switch button,.mk-nav-button,.dash-link,.mk-link,
+  .view-switch button::after { transition:transform 230ms cubic-bezier(.22,1,.36,1),opacity 150ms ease-out; }
+  .view-switch button,.mk-nav-button,.dash-link,.mk-link,.sidebar-shortcut,.product-link,
   #dashboard-view .button,#marketing-view .button {
-    transition:background-color 120ms ease-out,border-color 120ms ease-out,color 120ms ease-out,transform 100ms ease-out;
+    transition:background-color 170ms ease-out,border-color 170ms ease-out,color 170ms ease-out,transform 160ms cubic-bezier(.22,1,.36,1);
   }
   .view-switch button:active,.mk-nav-button:active,.dash-link:active,.mk-link:active,
-  #dashboard-view .button:active,#marketing-view .button:active {transform:translateY(1px);}
+  .sidebar-shortcut:active,.product-link:active,#dashboard-view .button:active,#marketing-view .button:active {transform:scale(.97);}
+  .dash-metric,.mk-metric,.marketing-card { transition:transform 190ms cubic-bezier(.22,1,.36,1),border-color 160ms ease-out; }
   @media (hover:hover) and (pointer:fine) {
+    .dash-metric:hover,.mk-metric:hover,.marketing-card:hover { transform:translateY(-3px); border-color:#9db8a5; }
+    .sidebar-shortcut:hover,.sidebar .mk-nav-button:hover,.product-link:hover { transform:translateX(3px); }
     .dash-row:has(button):hover {background:var(--surface);}
     .dash-link:hover,.mk-link:hover {color:var(--forest);}
     .view-switch button:not([aria-pressed="true"]):hover {background:#e3ebe0;}
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #dashboard-view > .page-heading,#marketing-view > .page-heading,
-  #checklist-view > .page-heading,#qa-view > .page-heading,
-  .view-switch button,.mk-nav-button,.dash-link,.mk-link,
-  #dashboard-view .button,#marketing-view .button {
-    animation:none;transition:none;transform:none;
-  }
+  .view-switch button,.view-switch button::after,.mk-nav-button,.dash-link,.mk-link,.sidebar-shortcut,.product-link,
+  .dash-metric,.mk-metric,.marketing-card,#dashboard-view .button,#marketing-view .button {animation:none;transition:none;}
 }
 
 /* Persistent contextual sidebar. The workspace tab controls the contents,
@@ -1429,5 +1422,5 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
   .sidebar-search{max-width:300px}
 }
 @media(prefers-reduced-motion:no-preference){
-  .sidebar-shortcut,.sidebar .mk-nav-button{transition:background-color 120ms ease-out,border-color 120ms ease-out,color 120ms ease-out}
+  .sidebar-shortcut,.sidebar .mk-nav-button{transition:background-color 170ms ease-out,border-color 170ms ease-out,color 170ms ease-out,transform 160ms cubic-bezier(.22,1,.36,1)}
 }

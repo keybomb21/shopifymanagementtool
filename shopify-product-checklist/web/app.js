@@ -7,6 +7,7 @@ import { openNotifications } from './notifications.js';
 import { openAccountWorkspace } from './accounts.js';
 import { connectMarketing } from './marketing.js';
 import { connectDashboard } from './dashboard.js';
+import { animateEntrance } from './motion.js';
 
 const accountMode = typeof __SHELFRELAY_ACCOUNTS__ !== 'undefined' && __SHELFRELAY_ACCOUNTS__;
 
@@ -143,6 +144,8 @@ const responseEdits = new Map();
 let activeView = 'checklist';
 let marketingWorkspace = null;
 let dashboardWorkspace = null;
+let lastMotionPage = '';
+let lastMotionTab = '';
 let sidebarSignature = '';
 let dashboardSidebarCounts = null;
 let showingProduct = false;
@@ -725,6 +728,29 @@ function renderContextSidebar() {
   if(focused)[...shortcuts.querySelectorAll('button')].find(b=>b.dataset.sidebarKey===focused)?.focus({preventScroll:true});
 }
 
+function animateWorkspaceEntry(view) {
+  const page = [select('#dashboard-view'), select('#checklist-view'), qaView, select('#marketing-view'), productPage, reviewPage].find(node=>node && !node.hidden);
+  if (!page || !teamGate.hidden) { lastMotionPage=''; lastMotionTab=''; return; }
+  const key=page.id+':'+(page===productPage?state.activeId:page===reviewPage?reviewing?.id:'');
+  if (key!==lastMotionPage) {
+    lastMotionPage=key;
+    const selectors={
+      'dashboard-view':['.page-heading'],
+      'checklist-view':['.page-heading','.upload-filters'],
+      'qa-view':['.page-heading','.qa-filter-bar','.qa-table-top'],
+      'marketing-view':['.page-heading','.mk-section-heading','.mk-toolbar'],
+      'product-page':['.detail-header','.progress-card'],
+      'review-page':['.detail-header','.review-information']
+    };
+    animateEntrance((selectors[page.id]??[]).map(selector=>page.querySelector(selector)),{duration:280,distance:12,stagger:32,limit:3});
+  }
+  if (view!==lastMotionTab) {
+    lastMotionTab=view;
+    const items=view==='marketing'?select('#sidebar-marketing').querySelectorAll('.mk-nav-button'):select('#sidebar-shortcuts').querySelectorAll('.sidebar-shortcut');
+    animateEntrance(items,{duration:235,distance:8,stagger:25,limit:4,opacity:.45});
+  }
+}
+
 function showView(view, productDetail = false) {
   view = allowedView(view);
   const previousView = activeView;
@@ -762,6 +788,7 @@ function showView(view, productDetail = false) {
     else if (view === 'checklist') renderUploadTable();
   }
   renderContextSidebar();
+  animateWorkspaceEntry(view);
 }
 
 function matchesProduct(product, query) {
