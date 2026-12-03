@@ -28,6 +28,43 @@ function values(form) {
   return Object.fromEntries(new FormData(form));
 }
 
+function openPasswordReset(token, title, help) {
+  history.replaceState(history.state, '', location.pathname + location.search);
+  const form = select('#reset-password-form');
+  const back = select('#reset-password-return');
+  const error = select('#reset-password-error');
+  title.textContent = 'Reset your password';
+  back.hidden = false;
+  if (!/^[a-f0-9]{56}$/.test(token)) {
+    help.textContent = 'This reset link is invalid. Ask your admin for a new one.';
+    return;
+  }
+  help.textContent = 'Choose a new password of at least 15 characters.';
+  form.hidden = false;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const { password, confirm } = values(form);
+    if (password !== confirm) {
+      showMessage(error, 'Your passwords do not match.');
+      return;
+    }
+    const submit = event.submitter;
+    submit.disabled = true;
+    showMessage(error);
+    try {
+      await requestAccount('/api/account/reset-password', 'POST', { token, password });
+      form.reset();
+      form.hidden = true;
+      title.textContent = 'Password updated';
+      help.textContent = 'Sign in with your new password.';
+    } catch (failure) {
+      showMessage(error, failure.message);
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
+
 export async function openAccountWorkspace({ onSession, readBrowserProducts, onImport }) {
   const gate = select('#account-gate');
   const layout = select('.layout');
@@ -43,6 +80,10 @@ export async function openAccountWorkspace({ onSession, readBrowserProducts, onI
   const previousWorkspace = fragment.get('workspace');
   layout.hidden = true;
   gate.hidden = false;
+  if (fragment.has('reset')) {
+    openPasswordReset(fragment.get('reset'), title, help);
+    return;
+  }
   title.textContent = 'Checking your session';
 
   let session;
@@ -100,6 +141,7 @@ export async function openAccountWorkspace({ onSession, readBrowserProducts, onI
     secret.minLength = creating ? 15 : 1;
     toggle.hidden = setup;
     toggle.textContent = creating ? 'Back to sign in' : 'Use an invitation code';
+    select('#account-reset-help').hidden = creating;
     showMessage(error);
   };
   setMode(firstMode);
@@ -183,12 +225,39 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
       const status = member.id ? member.active ? 'Active' : 'Disabled' : 'Invited';
       detail.textContent = `${member.email} · ${roles[member.role]} · ${status}`;
       row.append(name, detail);
+      const actions = document.createElement('div');
+      actions.className = 'account-buttons';
+      if (member.active) {
+        const reset = document.createElement('button');
+        const resetFeedback = document.createElement('p');
+        reset.type = 'button';
+        reset.className = 'button';
+        reset.textContent = 'Email reset link';
+        reset.setAttribute('aria-label', `Email reset link to ${member.name}`);
+        resetFeedback.className = 'account-reset-feedback';
+        resetFeedback.setAttribute('role', 'status');
+        resetFeedback.hidden = true;
+        reset.addEventListener('click', async () => {
+          reset.disabled = true;
+          resetFeedback.removeAttribute('data-error');
+          showMessage(resetFeedback, 'Sending reset email…');
+          try {
+            await requestAccount('/api/admin/members/reset-password', 'POST', { id: member.id });
+            showMessage(resetFeedback, `Reset email sent to ${member.email}.`);
+          } catch (failure) {
+            resetFeedback.setAttribute('data-error', '');
+            showMessage(resetFeedback, failure.message);
+          } finally {
+            reset.disabled = false;
+          }
+        });
+        actions.append(reset);
+        row.append(actions, resetFeedback);
+      }
       if (member.id === viewer.id) {
         list.push(row);
         continue;
       }
-      const actions = document.createElement('div');
-      actions.className = 'account-buttons';
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'button';
@@ -222,7 +291,7 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
         }));
         actions.append(button);
       }
-      row.append(actions);
+      if (!member.active) row.append(actions);
       list.push(row);
     }
     members.replaceChildren(...list);

@@ -43,3 +43,18 @@ The repository-root Vite build and `src/worker.ts` are for ShelfRelay on Cloudfl
 Admins manage invitations and member roles, restore or disable access, and delete products. Product Managers can add and edit products, work through upload checklists, and submit QA reviews. The signed-in account is recorded when a product is added or a review is saved.
 
 An admin can use **Team settings → Bring over existing products** to import a previous shared workspace link. This supports shared links from the original ChatGPT Sites deployment and from workspaces in the same Cloudflare D1 database. Sign-in-protected ChatGPT Sites links require an authenticated export. The admin can also import personal products saved at the same address in that browser. The import copies products, checklists and QA records and keeps existing signed-in workspace records when IDs match.
+
+## Enable password reset emails
+
+1. In the ShelfRelay Supabase project, configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) so Auth can deliver email to all team members. Turn off link tracking with your email provider.
+2. In **Authentication → URL Configuration**, set **Site URL** to your live ShelfRelay address and add the exact address with a trailing slash under **Redirect URLs**. For production, use `https://shelfrelay.storecrew-au.workers.dev/`.
+3. In **Authentication → Email Templates → Reset Password**, set the subject to **Reset your ShelfRelay password** and use this body. The fragment keeps the recovery token out of the URL sent to the Worker, and ShelfRelay uses it only when the member submits a new password.
+
+   ```html
+   <h2>Reset your ShelfRelay password</h2>
+   <p>A ShelfRelay admin requested a password reset for your account. Use this link to choose a new password.</p>
+   <p><a href="{{ .RedirectTo }}?password-reset#reset={{ .TokenHash }}">Reset my password</a></p>
+   <p>If you did not request this, you can ignore this email.</p>
+   ```
+
+An admin can then use **Team settings → Members and invitations → Email reset link** for an active account. Supabase delivers the link to the email on file. The link works once, expires under the project's Auth token expiry settings, and a successful reset signs out the member's existing ShelfRelay sessions.

@@ -33,6 +33,21 @@
       <button class="button button-primary" id="account-submit" type="submit">Sign in</button>
       <button class="button" id="account-toggle" type="button">Use an invitation code</button>
     </form>
+    <details id="account-reset-help" hidden>
+      <summary>Forgot your password?</summary>
+      <p>Ask a ShelfRelay admin to email a reset link to your registered email address.</p>
+    </details>
+    <form class="account-form" id="reset-password-form" hidden>
+      <label class="field-label">New password
+        <input class="field-control" name="password" type="password" required minlength="15" maxlength="128" autocomplete="new-password">
+      </label>
+      <label class="field-label">Confirm new password
+        <input class="field-control" name="confirm" type="password" required minlength="15" maxlength="128" autocomplete="new-password">
+      </label>
+      <p class="dialog-error" id="reset-password-error" role="alert" hidden></p>
+      <button class="button button-primary" type="submit">Update password</button>
+    </form>
+    <a id="reset-password-return" href="/" hidden>Back to sign in</a>
   </section>
   <div class="layout">
     <aside class="sidebar" aria-label="Product workspace">
@@ -677,6 +692,7 @@ What’s included (if applicable):</pre>
     </section>
     <section class="account-section" aria-labelledby="account-roster-heading">
       <h3 id="account-roster-heading">Members and invitations</h3>
+      <p class="account-reset-guidance">When a member requests a password change, email a reset link to their registered address.</p>
       <ul class="account-roster" id="account-roster"></ul>
     </section>
     <section class="account-section" aria-labelledby="account-import-heading">

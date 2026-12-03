@@ -4,10 +4,13 @@ import { hashToken } from './qa-team.js';
 
 const cookieName = '__Host-shelfrelay';
 const tokenPattern = /^[a-f0-9]{64}$/;
+const recoveryTokenPattern = /^[a-f0-9]{56}$/;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const roles = new Set(['admin', 'product-manager']);
 const day = 24 * 60 * 60 * 1000;
 const sessionDuration = 7 * day;
+const resetGrantDuration = 10 * 60 * 1000;
+const resetLinkProblem = 'This password reset link is invalid, expired, or already used. Ask your admin for a new one.';
 
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 const unhex = value => Uint8Array.from(value.match(/.{2}/g), pair => Number.parseInt(pair, 16));
@@ -35,24 +38,34 @@ function authSettings(env) {
   };
 }
 
-async function authRequest(env, path, body) {
+async function authRequest(env, path, body, { method = 'POST', recovery = '' } = {}) {
   const settings = authSettings(env);
   if (!settings.url || !settings.key) throw new ProductError('The password provider has not been set up.', 503);
   const url = new URL('/auth/v1/' + path, settings.url);
   const response = await fetch(url, {
-    method: 'POST',
+    method,
     headers: { apikey: settings.key, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     redirect: 'manual',
     signal: AbortSignal.timeout(10000)
+  }).catch(() => {
+    throw new ProductError(recovery === 'email' ? 'The email service could not be reached. Try again shortly.' : 'The sign-in provider is temporarily unavailable.', 503);
   });
   const result = await response.json().catch(() => ({}));
   if (response.ok) return result;
   const code = result.error_code ?? result.code;
   if (response.status === 429) throw new ProductError('Too many attempts. Try again in 15 minutes.', 429);
+  if (code === 'weak_password') throw new ProductError('Choose a stronger password.', 400);
+  if (recovery === 'email') {
+    throw new ProductError('Supabase could not send the reset email. Check Auth email delivery and try again.', 503);
+  }
+  if (recovery === 'verify' && [400, 401, 403, 404, 422].includes(response.status)) {
+    throw new ProductError(resetLinkProblem, 403);
+  }
+  if (code === 'same_password') throw new ProductError('Choose a password different from your current one.', 400);
+  if (recovery) throw new ProductError('The password provider is temporarily unavailable.', 503);
   if (code === 'invalid_credentials' || code === 'email_not_confirmed') return null;
   if (code === 'email_exists' || code === 'user_already_exists') return null;
-  if (code === 'weak_password') throw new ProductError('Choose a stronger password.', 400);
   throw new ProductError('The sign-in provider is temporarily unavailable.', 503);
 }
 
@@ -127,15 +140,35 @@ function publicAccount(account) {
   return { id: account.id, name: account.name, email: account.email, role: account.role };
 }
 
-async function startSession(db, account, status = 200) {
+async function ensureResetStorage(db) {
+  await db.prepare(`CREATE TABLE IF NOT EXISTS shelfrelay_password_resets (
+    account_id TEXT PRIMARY KEY REFERENCES shelfrelay_accounts(id),
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at INTEGER NOT NULL,
+    claimed_at INTEGER,
+    password_changed_at INTEGER
+  )`).run();
+}
+
+async function startSession(db, account, status = 200, authenticatedAt = null) {
   const now = Date.now();
   const token = randomHex(32);
-  await db.batch([
+  const digest = await hashToken(token);
+  const insert = authenticatedAt === null
+    ? db.prepare('INSERT INTO shelfrelay_sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)')
+      .bind(digest, account.id, now + sessionDuration)
+    : db.prepare(`INSERT INTO shelfrelay_sessions (token_hash, account_id, expires_at)
+      SELECT ?, a.id, ? FROM shelfrelay_accounts a
+      LEFT JOIN shelfrelay_password_resets r ON r.account_id = a.id
+      WHERE a.id = ? AND a.active = 1 AND COALESCE(r.password_changed_at, 0) < ?
+      AND (r.claimed_at IS NULL OR r.claimed_at <= ?)`)
+      .bind(digest, now + sessionDuration, account.id, authenticatedAt, now - resetGrantDuration);
+  const [, , result] = await db.batch([
     db.prepare('DELETE FROM shelfrelay_sessions WHERE expires_at <= ?').bind(now),
     db.prepare('DELETE FROM shelfrelay_attempts WHERE expires_at <= ?').bind(now),
-    db.prepare('INSERT INTO shelfrelay_sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)')
-      .bind(await hashToken(token), account.id, now + sessionDuration)
+    insert
   ]);
+  if (result.meta.changes !== 1) throw new ProductError('Sign-in could not be completed. Please try again.', 401);
   return { body: { viewer: publicAccount(account) }, status, cookie: sessionCookie(token, sessionDuration / 1000) };
 }
 
@@ -144,12 +177,74 @@ async function login(request, env, input) {
   const email = emailAddress(input.email);
   const value = password(input.password);
   await rateLimit(request, db, 'login', email);
+  await ensureResetStorage(db);
   const account = await db.prepare('SELECT id, email, name, role, auth_id FROM shelfrelay_accounts WHERE email = ? AND active = 1').bind(email).first();
+  const authenticatedAt = Date.now();
   const passwordSession = await authRequest(env, 'token?grant_type=password', { email, password: value });
   if (!account || passwordSession?.user?.id !== account.auth_id) {
     throw new ProductError('Email or password is incorrect.', 401);
   }
-  return startSession(db, account);
+  return startSession(db, account, 200, authenticatedAt);
+}
+
+async function emailPasswordReset(request, env, input) {
+  const { DB: db } = env;
+  if (typeof input.id !== 'string' || input.id.length > 64) throw new ProductError('Choose a team member.');
+  const member = await db.prepare('SELECT email FROM shelfrelay_accounts WHERE id = ? AND active = 1').bind(input.id).first();
+  if (!member) throw new ProductError('Choose an active team member.', 404);
+  await rateLimit(request, db, 'send-password-reset', member.email);
+
+  const callback = new URL('/', request.url);
+  const query = new URLSearchParams({ redirect_to: callback.href });
+  await authRequest(env, 'recover?' + query, { email: member.email }, { recovery: 'email' });
+  return { body: { ok: true } };
+}
+
+async function finishPasswordReset(request, env, input) {
+  const { DB: db } = env;
+  const value = password(input.password, true);
+  if (typeof input.token !== 'string' || !recoveryTokenPattern.test(input.token)) throw new ProductError(resetLinkProblem, 403);
+  await rateLimit(request, db, 'finish-password-reset', input.token);
+  await ensureResetStorage(db);
+  const digest = await hashToken(input.token);
+  const saved = await db.prepare('SELECT account_id FROM shelfrelay_password_resets WHERE token_hash = ? AND expires_at > ?')
+    .bind(digest, Date.now()).first();
+  if (!saved) {
+    const { user } = await authRequest(env, 'verify', { type: 'recovery', token_hash: input.token }, { recovery: 'verify' });
+    if (!user?.id) throw new ProductError(resetLinkProblem, 403);
+    const now = Date.now();
+    // Keep a short-lived, hashed grant so a rejected password can be corrected after Supabase consumes the email token.
+    await db.prepare(`INSERT INTO shelfrelay_password_resets (account_id, token_hash, expires_at)
+      SELECT id, ?, ? FROM shelfrelay_accounts WHERE auth_id = ? AND active = 1
+      ON CONFLICT(account_id) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at, claimed_at = NULL
+      WHERE claimed_at IS NULL OR claimed_at <= ?`).bind(digest, now + resetGrantDuration, user.id, now - resetGrantDuration).run();
+  }
+
+  const now = Date.now();
+  const claim = await db.prepare(`UPDATE shelfrelay_password_resets SET claimed_at = ?
+    WHERE token_hash = ? AND expires_at > ? AND claimed_at IS NULL
+    AND account_id IN (SELECT id FROM shelfrelay_accounts WHERE active = 1)
+    RETURNING account_id`).bind(now, digest, now).first();
+  if (!claim) throw new ProductError(resetLinkProblem, 403);
+  const account = await db.prepare('SELECT auth_id FROM shelfrelay_accounts WHERE id = ? AND active = 1').bind(claim.account_id).first();
+  if (!account) throw new ProductError(resetLinkProblem, 403);
+  try {
+    await authRequest(env, 'admin/users/' + encodeURIComponent(account.auth_id), { password: value }, { method: 'PUT', recovery: 'update' });
+  } catch (error) {
+    // An explicit password rejection is safe to retry. Leave uncertain results claimed.
+    if (error instanceof ProductError && error.status === 400) {
+      await db.prepare('UPDATE shelfrelay_password_resets SET claimed_at = NULL WHERE token_hash = ? AND claimed_at = ?')
+        .bind(digest, now).run();
+    }
+    throw error;
+  }
+
+  await db.batch([
+    db.prepare(`UPDATE shelfrelay_password_resets SET expires_at = 0, claimed_at = NULL, password_changed_at = ?
+      WHERE token_hash = ? AND claimed_at = ?`).bind(Date.now(), digest, now),
+    db.prepare('DELETE FROM shelfrelay_sessions WHERE account_id = ?').bind(claim.account_id)
+  ]);
+  return { body: { ok: true } };
 }
 
 function setupIssues(env) {
@@ -251,10 +346,17 @@ export async function accountRoute(request, env, path, readBody) {
   if (path === '/api/account/login' && method === 'POST') return login(request, env, await readBody(request, 16384));
   if (path === '/api/account/register' && method === 'POST') return register(request, env, await readBody(request, 16384), false);
   if (path === '/api/account/setup' && method === 'POST') return register(request, env, await readBody(request, 16384), true);
+  if (path === '/api/account/reset-password' && method === 'POST') {
+    return finishPasswordReset(request, env, await readBody(request, 16384));
+  }
   if (path === '/api/account/logout' && method === 'POST') {
     const key = await requestSessionKey(request);
     if (key) await db.prepare('DELETE FROM shelfrelay_sessions WHERE token_hash = ?').bind(key).run();
     return { body: { ok: true }, cookie: sessionCookie('', 0) };
+  }
+  if (path === '/api/admin/members/reset-password' && method === 'POST') {
+    requireAccount(await accountViewer(request, db), true);
+    return emailPasswordReset(request, env, await readBody(request, 16384));
   }
   if (path === '/api/admin/members') {
     const viewer = requireAccount(await accountViewer(request, db), true);

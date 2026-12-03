@@ -893,6 +893,14 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 .account-buttons .field-control { width: auto; margin: 0; }
 #account-link-panel { margin-top: 14px; }
 #account-help, .account-roster li > span { color: var(--muted); }
+#account-reset-help { color: var(--muted); font-size: .875rem; }
+#account-reset-help summary { cursor: pointer; width: fit-content; }
+#account-reset-help p { margin: 8px 0 0; }
+#reset-password-return { justify-self: start; }
+.account-reset-guidance, .account-reset-feedback { color: var(--muted); font-size: .875rem; }
+.account-reset-guidance { margin: 0 0 14px; }
+.account-reset-feedback { margin: 0; }
+.account-reset-feedback[data-error] { color: var(--danger, #9f1239); }
 
 .product-workflow-actions {
   display: flex;
