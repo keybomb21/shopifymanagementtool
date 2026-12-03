@@ -4,6 +4,14 @@ const stages = ['Backlog','In Progress','For Review','Approved','Scheduled','Pub
 const types = ['Post','Product promotion','Paid campaign','Creative asset'];
 const fields = ['title','store','platform','scheduled','timezone','caption','asset','productId','assignee','objective','audience','priority','publishedUrl','notes','startDate','endDate','budget','spend','revenue','conversions','clicks','impressions'];
 const text = (value, max = 4000) => typeof value === 'string' ? value.trim().slice(0,max) : '';
+// Read-only operational briefing for authenticated teammates; omit campaign financials, creative details and private notes.
+export async function marketingDashboardSummary(request, db) {
+  if (request.method !== 'GET') throw new ProductError('Method not allowed.',405);
+  await db.prepare('CREATE TABLE IF NOT EXISTS shelfrelay_marketing (id TEXT PRIMARY KEY, record TEXT NOT NULL, updated_at INTEGER NOT NULL)').run();
+  const rows = await db.prepare('SELECT record FROM shelfrelay_marketing ORDER BY updated_at DESC LIMIT 2000').all();
+  const keys = ['id','title','type','status','store','platform','scheduled','timezone','startDate','endDate','assignee','priority'];
+  return { records: rows.results.map(row => {const record=JSON.parse(row.record);return Object.fromEntries(keys.map(key=>[key,record[key]??'']));}) };
+}
 export async function marketingRoute(request, db, viewer, readBody) {
   if (!canMarket(viewer)) throw new ProductError('Marketing access is required.',403);
   await db.prepare('CREATE TABLE IF NOT EXISTS shelfrelay_marketing (id TEXT PRIMARY KEY, record TEXT NOT NULL, updated_at INTEGER NOT NULL)').run();

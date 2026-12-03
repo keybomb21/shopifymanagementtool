@@ -21,6 +21,8 @@ ShelfRelay is an internal Shopify operations workspace for product managers and 
 
 ## Features
 
+The signed-in Dashboard is the default landing page. It summarises current QA assignments, personal rework and incomplete uploads, all product statuses, daily marketing schedules, recent changelogs and unread notifications. All signed-in members can read the limited marketing briefing; editing and complete marketing records retain their role restrictions.
+
 | Module | Capabilities |
 | --- | --- |
 | Product management | Record product titles, SKUs, Shopify links, handles, uploader, store and listing status. |

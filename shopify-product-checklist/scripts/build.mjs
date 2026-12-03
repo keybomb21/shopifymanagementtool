@@ -10,7 +10,8 @@ const sources = {
   '/notifications.js': 'web/notifications.js',
   '/changelog.js': 'web/changelog.js',
   '/profiles.js': 'web/profiles.js',
-  '/marketing.js': 'web/marketing.js'
+  '/marketing.js': 'web/marketing.js',
+  '/dashboard.js': 'web/dashboard.js'
 };
 
 const assets = Object.fromEntries(await Promise.all(

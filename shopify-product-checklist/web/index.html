@@ -69,6 +69,7 @@
       <div class="content">
         <div class="workspace-toolbar">
           <nav class="view-switch" aria-label="Workspace views">
+            <button type="button" data-view="dashboard" aria-pressed="false" hidden>Dashboard</button>
             <button type="button" data-view="checklist" aria-pressed="true">Checklist</button>
             <button type="button" data-view="qa" aria-pressed="false">QA review</button>
             <button type="button" data-view="marketing" aria-pressed="false" hidden>Marketing &amp; Paid Ads</button>
@@ -121,6 +122,10 @@
             <p class="dialog-error" id="join-error" role="alert" hidden></p>
           </form>
           <a class="personal-link" href="/">Open personal checklist</a>
+        </section>
+        <section id="dashboard-view" aria-labelledby="dashboard-heading" hidden>
+          <header class="page-heading"><div><h1 id="dashboard-heading" tabindex="-1">Dashboard</h1><p id="dashboard-greeting">Your daily workspace overview.</p></div></header>
+          <div id="dashboard-workspace"></div>
         </section>
         <section id="marketing-view" aria-labelledby="marketing-heading" hidden>
           <header class="page-heading">

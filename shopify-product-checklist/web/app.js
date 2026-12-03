@@ -6,6 +6,7 @@ import { connectProfiles, showMemberAvatar } from './profiles.js';
 import { openNotifications } from './notifications.js';
 import { openAccountWorkspace } from './accounts.js';
 import { connectMarketing } from './marketing.js';
+import { connectDashboard } from './dashboard.js';
 
 const accountMode = typeof __SHELFRELAY_ACCOUNTS__ !== 'undefined' && __SHELFRELAY_ACCOUNTS__;
 
@@ -141,6 +142,7 @@ const reviewEdits = new Map();
 const responseEdits = new Map();
 let activeView = 'checklist';
 let marketingWorkspace = null;
+let dashboardWorkspace = null;
 let showingProduct = false;
 let showingReview = false;
 const queuePositions = new Map();
@@ -265,7 +267,7 @@ function renderProductList() {
 }
 
 function defaultView() {
-  return workspaceToken && !accountMode ? 'qa' : 'checklist';
+  return accountMode ? 'dashboard' : workspaceToken ? 'qa' : 'checklist';
 }
 
 function productAccess(viewer = workspaceViewer) {
@@ -275,18 +277,19 @@ function marketingAccess(viewer = workspaceViewer) {
   return accountMode && Boolean(viewer && (viewer.role === 'admin' || (viewer.roles ?? [viewer.role]).includes('marketing')));
 }
 function allowedView(view) {
-  if (!accountMode || !workspaceViewer) return view === 'marketing' && !accountMode ? defaultView() : view;
-  if (view === 'marketing' && !marketingAccess()) return 'checklist';
-  if (view !== 'marketing' && !productAccess() && marketingAccess()) return 'marketing';
+  if (!accountMode) return ['marketing','dashboard'].includes(view) ? defaultView() : view;
+  if (!workspaceViewer || view === 'dashboard') return view;
+  if (view === 'marketing' && !marketingAccess()) return 'dashboard';
+  if (view !== 'marketing' && !productAccess()) return 'dashboard';
   return view;
 }
 
 function readRoute() {
   const query = new URLSearchParams(location.search);
   const view = query.get('view');
-  const requested = ['qa', 'checklist', 'marketing'].includes(view) ? view : defaultView();
+  const requested = ['qa', 'checklist', 'marketing', 'dashboard'].includes(view) ? view : query.has('product') ? 'checklist' : defaultView();
   const allowed = allowedView(requested);
-  return { view: allowed, id: allowed === 'marketing' || requested !== allowed ? null : query.get('product') };
+  return { view: allowed, id: ['marketing','dashboard'].includes(allowed) || requested !== allowed ? null : query.get('product') };
 }
 
 function relativeUrl(url) {
@@ -303,7 +306,7 @@ function pageUrl(view, id = null) {
 }
 
 function queueContainer(view) {
-  if (view === 'marketing') return null;
+  if (['marketing','dashboard'].includes(view)) return null;
   return select(view === 'qa' ? '#qa-view .queue-scroll' : '#checklist-view .queue-scroll');
 }
 
@@ -327,7 +330,7 @@ function showQueue(view, { focusId, restore = false } = {}) {
   const position = restore ? queuePositions.get(view) : null;
   window.scrollTo(0, position?.page ?? 0);
   if (position && queueContainer(view)) queueContainer(view).scrollTop = position.table;
-  if (focusId && view !== 'marketing') {
+  if (focusId && ['qa','checklist'].includes(view)) {
     const rows = view === 'qa' ? qaRows : uploadRows;
     const selected = [...rows.querySelectorAll('.product-name-link')].find(link => link.dataset.id === focusId);
     (selected ?? (view === 'qa' ? qaSearch : uploadSearch)).focus({ preventScroll: true });
@@ -361,7 +364,7 @@ function openProduct(id, focusName = false, write = true) {
 
 function restoreRoute(focusId = null) {
   const { view, id } = readRoute();
-  if (view === 'marketing') {
+  if (['marketing','dashboard'].includes(view)) {
     writeRoute(view, null, true);
     showQueue(view, { restore: true });
     return;
@@ -615,11 +618,14 @@ function showView(view, productDetail = false) {
   activeView = view;
   const canView = teamGate.hidden && (!accountMode || productAccess());
   const marketingVisible = teamGate.hidden && view === 'marketing' && marketingAccess();
+  const dashboardVisible = teamGate.hidden && view === 'dashboard' && accountMode && Boolean(workspaceViewer);
   select('#marketing-view').hidden = !marketingVisible;
-  select('.layout').classList.toggle('marketing-page', marketingVisible);
-  select('.sidebar').hidden = marketingVisible || (accountMode && !productAccess());
-  if (accountMode) newButton.hidden = marketingVisible || !productAccess();
+  select('#dashboard-view').hidden = !dashboardVisible;
+  select('.layout').classList.toggle('marketing-page', marketingVisible || dashboardVisible);
+  select('.sidebar').hidden = marketingVisible || dashboardVisible || (accountMode && !productAccess());
+  if (accountMode) newButton.hidden = marketingVisible || dashboardVisible || !productAccess();
   if (marketingVisible && (previousView !== view || !marketingWorkspace?.loaded())) marketingWorkspace?.load();
+  if (dashboardVisible) { dashboardWorkspace?.render(); dashboardWorkspace?.load(); }
   showingProduct = canView && view === 'checklist' && productDetail && Boolean(currentProduct());
   showingReview = canView && view === 'qa' && productDetail && Boolean(reviewing);
   select('#checklist-view').hidden = !canView || view !== 'checklist' || showingProduct;
@@ -874,6 +880,7 @@ function replaceProducts(products, activeId = state.activeId) {
     if (activeView === 'qa') renderQA();
     else if (activeView === 'checklist') renderUploadTable();
     else if (activeView === 'marketing') marketingWorkspace?.render();
+    else if (activeView === 'dashboard') dashboardWorkspace?.render();
   }
 }
 
@@ -988,6 +995,7 @@ async function refreshWorkspace({ quiet = false } = {}) {
     if (changed) replaceProducts(products);
     if (!quiet || changed) setSaveStatus(workspaceStatus());
     if (firstLoad || wasGated) restoreRoute();
+    else if (activeView === 'dashboard') { dashboardWorkspace?.render(); dashboardWorkspace?.load(); }
   } catch (error) {
     if (sequence === refreshSequence && !showAccessGate(error) && !quiet) {
       setSaveStatus(error.message, { error: true });
@@ -1588,8 +1596,8 @@ function setAccountPermissions(viewer) {
   const assigned = viewer?.roles ?? [viewer?.role];
   const hasProducts = productAccess(viewer);
   const hasMarketing = marketingAccess(viewer);
-  for (const button of viewButtons) button.hidden = button.dataset.view === 'marketing' ? !hasMarketing : !hasProducts;
-  select('.view-switch').hidden = !hasProducts && !hasMarketing;
+  for (const button of viewButtons) button.hidden = button.dataset.view === 'dashboard' ? !viewer : button.dataset.view === 'marketing' ? !hasMarketing : !hasProducts;
+  select('.view-switch').hidden = !viewer;
   csvImportButton.hidden = csvExportButton.hidden = !hasProducts;
   if (!hasMarketing) marketingWorkspace?.clear();
   if (workspaceReady && allowedView(activeView) !== activeView) {
@@ -1597,7 +1605,7 @@ function setAccountPermissions(viewer) {
     writeRoute(next, null, true);
     showView(next);
   }
-  newButton.hidden = !hasProducts || activeView === 'marketing';
+  newButton.hidden = !hasProducts || ['marketing','dashboard'].includes(activeView);
   select('#member-actions').hidden = !viewer;
   select('#account-menu-name').textContent = viewer ? viewer.name + ' · ' + assigned.map(role => ({ admin: 'Administrator', 'product-manager': 'Product Manager', marketing: 'Social Media / Paid Ads' })[role]).filter(Boolean).join(', ') : '';
   showMemberAvatar(viewer);
@@ -1644,9 +1652,7 @@ if (accountMode) {
       setViewer(viewer);
       marketingWorkspace = connectMarketing({ viewer: () => workspaceViewer, products: () => state.products });
       setAccountPermissions(viewer);
-      showView(readRoute().view);
       refreshButton.hidden = false;
-      refreshWorkspace();
       connectProfiles({
         request: (path, method, body) => workspaceRequest(workspaceToken, method, body, path),
         onSave(profile) {
@@ -1660,6 +1666,22 @@ if (accountMode) {
         request: (method, body, query = '') =>
           workspaceRequest(workspaceToken, method, body, '/api/workspace/changelog' + query)
       });
+      dashboardWorkspace = connectDashboard({
+        viewer: () => workspaceViewer, products: () => state.products, ready: () => workspaceReady,
+        request: path => workspaceRequest(workspaceToken, 'GET', undefined, path),
+        canProducts: () => productAccess(), canMarketing: () => marketingAccess(),
+        openProduct: (id, qa) => { if (!productAccess()) return; const p = state.products.find(item => item.id === id); if (p) qa ? openReview(p) : openProduct(id); },
+        openQueue: (scope = 'all', status = 'all') => {
+          if (!productAccess()) return;
+          qaAdvancedFilters.reset(); qaScope.value = scope; qaSearch.value = ''; qaFilter = status;
+          writeRoute('qa'); showQueue('qa');
+        },
+        openMarketing: () => { if (marketingAccess()) { writeRoute('marketing'); showQueue('marketing'); } },
+        openChangelog: entry => changelog.show(entry),
+        openNotifications: () => select('#open-notifications').click()
+      });
+      showView(readRoute().view);
+      refreshWorkspace();
       openNotifications({
         request: (method, body, before = null) => workspaceRequest(workspaceToken, method, body,
           '/api/workspace/notifications?include=changelog' + (before === null ? '' : '&before=' + encodeURIComponent(before))),
