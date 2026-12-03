@@ -783,3 +783,24 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
   .product-table .qa-review { grid-column: 2; }
   .qa-badge { white-space: normal; }
 }
+
+.account-gate {
+  width: min(100% - 32px, 460px);
+  margin: clamp(24px, 10vh, 96px) auto;
+  padding: clamp(20px, 5vw, 36px);
+  display: grid;
+  gap: 14px;
+}
+.account-brand { font-weight: 750; color: var(--green); }
+.account-form { display: grid; gap: 12px; }
+.account-form .field-control { display: block; margin-top: 5px; width: 100%; }
+.account-form > button { justify-self: start; }
+.account-section { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 14px; }
+.account-section h3 { margin: 0 0 12px; font-size: 16px; }
+.accounts-dialog { max-height: calc(100vh - 32px); overflow: auto; }
+.account-roster { padding: 0; margin: 0; list-style: none; display: grid; gap: 12px; }
+.account-roster li { display: grid; gap: 5px; overflow-wrap: anywhere; }
+.account-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.account-buttons .field-control { width: auto; margin: 0; }
+#account-link-panel { margin-top: 14px; }
+#account-help, .account-roster li > span { color: var(--muted); }

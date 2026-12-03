@@ -47,21 +47,21 @@ function normaliseChecks(items) {
   return Array.isArray(items) ? [...new Set(items.filter(id => itemIds.has(id)))] : [];
 }
 
-export function normaliseProduct(product) {
+export function normaliseProduct(product, labels = teamLabels) {
   if (!product || !validProductId(product.id) || typeof product.name !== 'string') return null;
 
   return {
     id: product.id,
     name: product.name.slice(0, 160),
-    uploader: Object.hasOwn(teamLabels, product.uploader) ? product.uploader : '',
+    uploader: Object.hasOwn(labels, product.uploader) ? product.uploader : '',
     store: typeof product.store === 'string' && Object.hasOwn(storeLabels, product.store) ? product.store : '',
     shopifyStatus: Object.hasOwn(shopifyLabels, product.shopifyStatus) ? product.shopifyStatus : '',
     checked: normaliseChecks(product.checked),
     qaChecked: normaliseChecks(product.qaChecked),
-    qaCheckedBy: Object.hasOwn(teamLabels, product.qaCheckedBy) ? product.qaCheckedBy : '',
+    qaCheckedBy: Object.hasOwn(labels, product.qaCheckedBy) ? product.qaCheckedBy : '',
     qaStatus: Object.hasOwn(qaLabels, product.qaStatus) ? product.qaStatus : 'pending',
     qaComment: typeof product.qaComment === 'string' ? product.qaComment.slice(0, noteLimit) : '',
-    qaReviewer: Object.hasOwn(teamLabels, product.qaReviewer) ? product.qaReviewer : '',
+    qaReviewer: Object.hasOwn(labels, product.qaReviewer) ? product.qaReviewer : '',
     qaRevision: Number.isSafeInteger(product.qaRevision) && product.qaRevision >= 0 ? product.qaRevision : 0
   };
 }
@@ -71,13 +71,14 @@ export function newProduct(id = crypto.randomUUID()) {
 }
 
 export class ProductError extends Error {
-  constructor(message, status = 400) {
+  constructor(message, status = 400, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
-export function changeProduct(product, action) {
+export function changeProduct(product, action, labels = teamLabels) {
   switch (action.type) {
     case 'name':
       if (typeof action.value !== 'string' || action.value.length > 160) break;
@@ -86,7 +87,7 @@ export function changeProduct(product, action) {
       if (action.value !== '' && !Object.hasOwn(shopifyLabels, action.value)) break;
       return { ...product, shopifyStatus: action.value };
     case 'uploader':
-      if (action.value !== '' && !Object.hasOwn(teamLabels, action.value)) break;
+      if (action.value !== '' && !Object.hasOwn(labels, action.value)) break;
       return { ...product, uploader: action.value };
     case 'store':
       if (typeof action.value !== 'string' || (action.value !== '' && !Object.hasOwn(storeLabels, action.value))) break;
@@ -101,7 +102,7 @@ export function changeProduct(product, action) {
     case 'review':
       if (!Object.hasOwn(qaLabels, action.status) || typeof action.comment !== 'string' || action.comment.length > noteLimit) break;
       if (action.qaChecked !== undefined && (!Array.isArray(action.qaChecked) || action.qaChecked.some(id => !itemIds.has(id)))) break;
-      if (action.qaCheckedBy !== undefined && action.qaCheckedBy !== '' && !Object.hasOwn(teamLabels, action.qaCheckedBy)) break;
+      if (action.qaCheckedBy !== undefined && action.qaCheckedBy !== '' && !Object.hasOwn(labels, action.qaCheckedBy)) break;
       if (action.revision !== product.qaRevision) {
         throw new ProductError('This review was updated by someone else. Reopen it to see the latest decision.', 409);
       }
@@ -113,7 +114,7 @@ export function changeProduct(product, action) {
         qaComment: action.status === 'rework' ? action.comment.trim() : product.qaComment,
         qaReviewer: action.status === 'pending'
           ? product.qaReviewer
-          : Object.hasOwn(teamLabels, action.reviewer) ? action.reviewer : '',
+          : Object.hasOwn(labels, action.reviewer) ? action.reviewer : '',
         qaRevision: product.qaRevision + 1
       };
   }

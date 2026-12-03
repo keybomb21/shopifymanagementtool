@@ -4,6 +4,7 @@ const sources = {
   '/': 'web/index.html',
   '/styles.css': 'web/styles.css',
   '/app.js': 'web/app.js',
+  '/accounts.js': 'web/accounts.js',
   '/products.js': 'web/products.js'
 };
 

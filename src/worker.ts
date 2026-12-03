@@ -1,16 +1,37 @@
-import { workspace } from '../shopify-product-checklist/server/worker.js';
+import { accountLabels, accountRoute, accountViewer, requireAccount } from '../shopify-product-checklist/server/accounts.js';
+import { ProductError } from '../shopify-product-checklist/server/products.js';
+import { json, readBody, shelfRelayProducts } from '../shopify-product-checklist/server/worker.js';
 
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   DB: unknown;
+  SUPABASE_URL?: string;
+  SUPABASE_SECRET_KEY?: string;
+  SHELFRELAY_SETUP_EMAIL?: string;
+  SHELFRELAY_SETUP_CODE?: string;
 }
 
 export default {
-  fetch(request: Request, env: Env): Promise<Response> {
-    if (new URL(request.url).pathname.startsWith('/api/')) {
-      // Only pass storage. Protected team workspaces require verified Sites identity.
-      return workspace.fetch(request, { DB: env.DB });
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    if (!env.DB) return json({ error: 'Shared storage is temporarily unavailable.' }, 503);
+    if (request.method !== 'GET' && request.headers.get('Origin') !== url.origin) {
+      return json({ error: 'Make this request from ShelfRelay.' }, 403);
     }
-    return env.ASSETS.fetch(request);
+
+    try {
+      if (url.pathname.startsWith('/api/workspace')) {
+        const viewer = requireAccount(await accountViewer(request, env.DB));
+        const members = await accountLabels(env.DB);
+        return json(await shelfRelayProducts(request, env.DB, viewer, members));
+      }
+      const { body, status, cookie } = await accountRoute(request, env, url.pathname, readBody);
+      return json(body, status, cookie);
+    } catch (error) {
+      if (error instanceof ProductError) return json({ error: error.message, code: error.code }, error.status);
+      console.error('ShelfRelay request failed', error instanceof Error ? error.name : 'Unknown error');
+      return json({ error: 'ShelfRelay is temporarily unavailable. Try again or contact your admin.' }, 503);
+    }
   }
 };
