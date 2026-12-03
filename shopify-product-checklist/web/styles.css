@@ -1386,3 +1386,48 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
     animation:none;transition:none;transform:none;
   }
 }
+
+/* Persistent contextual sidebar. The workspace tab controls the contents,
+   not the existence of the navigation shell. */
+.layout.marketing-page { grid-template-columns:264px minmax(0,1fr); }
+#marketing-workspace { display:block; }
+.sidebar { gap:20px; min-width:0; max-height:100dvh; overflow:hidden; }
+.sidebar-context { display:flex; flex-direction:column; gap:14px; flex:1; min-height:0; overflow-y:auto; scrollbar-color:#648576 transparent; }
+.sidebar-context #sidebar-products { display:flex; flex-direction:column; min-height:0; }
+.sidebar-context .product-list { max-height:none; min-height:0; overflow:visible; }
+.sidebar-group + .sidebar-group { margin-top:15px; }
+.sidebar-group-title { color:#b4ccbf; font-size:.69rem; font-weight:700; letter-spacing:.075em; text-transform:uppercase; padding:8px 6px 6px; margin:0; }
+.sidebar-group { border-top:1px solid #ffffff20; padding-top:5px; }
+.sidebar-shortcut { display:flex; align-items:center; justify-content:space-between; gap:9px; width:100%; min-width:0; text-align:left; border:1px solid transparent; border-radius:7px; background:transparent; color:#edf5ef; padding:8px 7px; font-size:.81rem; line-height:1.4; }
+.sidebar-shortcut-label { min-width:0; overflow-wrap:anywhere; }
+.sidebar-count { flex:none; min-width:23px; padding:2px 5px; border-radius:5px; background:#ffffff14; color:#d1e8db; text-align:center; font-size:.71rem; font-variant-numeric:tabular-nums; }
+.sidebar-shortcut:hover,.sidebar .mk-nav-button:hover { background:#ffffff0e; color:#fff; }
+.sidebar-shortcut[aria-current=true],.sidebar .mk-nav-button[aria-pressed=true] { background:#315747; color:#fff; border-color:#527460; font-weight:650; }
+.sidebar-search { width:100%; min-width:0; border:1px solid #658375; background:#ffffff0c; color:white; padding:9px; border-radius:7px; font-size:.8rem; margin:3px 0 8px; }
+.sidebar-search::placeholder { color:#bdd1c5; }
+.sidebar-empty,.sidebar-brief-text { color:#c3d7cc; font-size:.8rem; padding:6px; line-height:1.5; }
+.sidebar .mk-nav { position:static; display:block; padding:0; }
+.sidebar .mk-nav-group { display:block; }
+.sidebar .mk-nav-group+.mk-nav-group { margin-top:16px; padding-top:12px; border-top:1px solid #ffffff20; }
+.sidebar .mk-nav-label { display:block; color:#b4ccbf; margin:5px 6px 8px; }
+.sidebar .mk-nav-button { width:100%; color:#e8f2eb; font-size:.81rem; white-space:normal; padding:9px 7px; }
+.sidebar .mk-nav-button svg { display:block; }
+.sidebar .mk-sidebar-brief { margin-top:18px; }
+#dashboard-workspace .dash-panel { scroll-margin-top:110px; }
+#dashboard-heading { scroll-margin-top:100px; }
+@media(max-width:1150px){.layout.marketing-page{grid-template-columns:230px minmax(0,1fr)}}
+@media(max-width:740px){
+  .sidebar{min-height:0;max-height:none;overflow:visible;gap:10px}
+  .sidebar-context{overflow:visible;gap:8px}
+  #sidebar-shortcuts,.sidebar .mk-nav{display:flex;overflow-x:auto;gap:12px;align-items:flex-start;padding-bottom:4px;scrollbar-color:#648576 transparent}
+  .sidebar-group,.sidebar .mk-nav-group{flex:0 0 auto;min-width:145px;border-top:0;padding:0}
+  .sidebar-group+.sidebar-group,.sidebar .mk-nav-group+.mk-nav-group{margin:0;padding:0 0 0 10px;border-top:0;border-left:1px solid #ffffff20}
+  .sidebar-group-title,.sidebar .mk-nav-label{padding-top:3px;margin-top:0}
+  .sidebar-shortcut,.sidebar .mk-nav-button{padding:6px 8px}
+  .sidebar-context .product-list{display:flex;overflow-x:auto;max-height:120px}
+  #sidebar-products .products-heading{border-top:1px solid #ffffff20}
+  .sidebar-search{max-width:300px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .sidebar-shortcut,.sidebar .mk-nav-button{transition:background-color 120ms ease-out,border-color 120ms ease-out,color 120ms ease-out}
+}

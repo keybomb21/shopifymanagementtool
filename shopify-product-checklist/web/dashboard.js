@@ -30,7 +30,7 @@ export function summarizeDashboard(products,viewer,marketing=[],now=new Date()){
   due.sort(order);late.sort(order);
   return {named,assigned,mine,pending,rework,incomplete,qa:counts(named,qaLabels,'qaStatus'),shopify:counts(named,shopifyLabels,'shopifyStatus'),assignedQa:counts(assigned,qaLabels,'qaStatus'),due,late,marketingReview:active.filter(r=>r.status==='For Review')};
 }
-export function connectDashboard({viewer,products,ready,request,canProducts,canMarketing,openProduct,openQueue,openMarketing,openChangelog,openNotifications}){
+export function connectDashboard({viewer,products,ready,request,canProducts,canMarketing,openProduct,openQueue,openMarketing,openChangelog,openNotifications,onSummary=()=>{}}){
   const root=document.querySelector('#dashboard-workspace'),greeting=document.querySelector('#dashboard-greeting');
   let logs=null,marketing=null,inbox=null,errors={},loading=null,lastLoad=0,loadedViewer='';
   let animateNextEntry=false;
@@ -45,7 +45,7 @@ export function connectDashboard({viewer,products,ready,request,canProducts,canM
       if(typeof card.animate==='function')card.animate([{opacity:0.78,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:180,delay:index*18,easing:'cubic-bezier(.2,.7,.2,1)',fill:'backwards'});
     });
   }
-  function panel(title,sub,action){const p=el('section',null,'card dash-panel'),h=el('div',null,'dash-panel-header'),left=el('div');left.append(el('h2',title));if(sub)left.append(el('p',sub,'dash-muted'));h.append(left);if(action)h.append(action);p.append(h);return p}
+  function panel(title,sub,action){const p=el('section',null,'card dash-panel'),h=el('div',null,'dash-panel-header'),left=el('div');const ids={'Needs your attention':'attention','My QA assignments':'assignments','All products by status':'statuses','Marketing briefing':'marketing','Recent changelogs':'changelogs','Recent unread notifications':'notifications'};if(ids[title]){p.id='dashboard-'+ids[title];p.tabIndex=-1;}left.append(el('h2',title));if(sub)left.append(el('p',sub,'dash-muted'));h.append(left);if(action)h.append(action);p.append(h);return p}
   const empty=text=>el('p',text,'dash-empty');
   function metric(label,value,note,action){const p=el('article',null,'card dash-metric');p.append(el('p',label,'dash-label'),el('strong',value,'dash-number'),el('p',note,'dash-muted'));if(action)p.append(action);return p}
   function pill(label,value){const n=el('span',label,'dash-pill');n.dataset.status=value;return n}
@@ -59,6 +59,7 @@ export function connectDashboard({viewer,products,ready,request,canProducts,canM
     const v=viewer();if(!v)return;
     if(loadedViewer&&loadedViewer!==v.id){logs=marketing=inbox=null;errors={};lastLoad=0}
     const m=summarizeDashboard(products(),v,marketing??[]),qty=n=>ready()?String(n):'—';
+    onSummary({due:marketing?m.due.length:null,unread:inbox?inbox.unreadCount:null});
     greeting.textContent='Welcome, '+v.name+' · '+new Intl.DateTimeFormat(undefined,{dateStyle:'full'}).format(new Date());
     root.replaceChildren();
     const top=el('div',null,'dash-toolbar');top.append(el('span',ready()?'Shared workspace overview':'Loading product records…','dash-muted'),button('Refresh dashboard',()=>load(true),'button'));root.append(top);

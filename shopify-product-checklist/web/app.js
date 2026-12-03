@@ -143,6 +143,8 @@ const responseEdits = new Map();
 let activeView = 'checklist';
 let marketingWorkspace = null;
 let dashboardWorkspace = null;
+let sidebarSignature = '';
+let dashboardSidebarCounts = null;
 let showingProduct = false;
 let showingReview = false;
 const queuePositions = new Map();
@@ -253,13 +255,15 @@ function renderProductList() {
   const template = select('#product-template');
   const existing = new Map([...productsList.children].map(item => [item.firstElementChild.dataset.id, item]));
   const focusedId = productsList.contains(document.activeElement) ? document.activeElement.dataset.id : null;
-  const items = state.products.map(product => {
+  const sidebarQuery = select('#sidebar-product-search').value.trim().toLocaleLowerCase();
+  const items = state.products.filter(product => !sidebarQuery || matchesProduct(product, sidebarQuery)).map(product => {
     const item = existing.get(product.id) ?? template.content.firstElementChild.cloneNode(true);
     const button = item.firstElementChild;
     button.dataset.id = product.id;
     updateProductLink(button, product);
     return item;
   });
+  select('#sidebar-product-empty').hidden = items.length > 0 || !sidebarQuery;
   if (items.length !== productsList.children.length || items.some((item, index) => item !== productsList.children[index])) {
     productsList.replaceChildren(...items);
     if (focusedId) existing.get(focusedId)?.firstElementChild.focus({ preventScroll: true });
@@ -612,6 +616,113 @@ function renderActiveProduct({ preserveName = false } = {}) {
   renderChecklist();
 }
 
+
+function sidebarElement(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+function navigateSidebarQueue(view, apply) {
+  if (!productAccess() || !teamGate.hidden || (accountMode && !workspaceReady)) return;
+  if (view === 'qa') {
+    qaAdvancedFilters.reset(); qaScope.value = 'all'; qaSearch.value = ''; qaFilter = 'all';
+  } else {
+    uploadFilters.reset(); uploadQaFilter.open = false;
+  }
+  apply?.();
+  writeRoute(view); showQueue(view);
+}
+function renderContextSidebar() {
+  const shortcuts = select('#sidebar-shortcuts');
+  const productNav = select('#sidebar-products');
+  const marketingNav = select('#sidebar-marketing');
+  const signedIn = accountMode && Boolean(workspaceViewer) && teamGate.hidden;
+  const view = activeView;
+  const available = !accountMode || signedIn;
+  const checklist = available && view === 'checklist' && productAccess();
+  const qa = available && view === 'qa' && productAccess();
+  const dashboard = signedIn && view === 'dashboard';
+  const marketing = signedIn && view === 'marketing' && marketingAccess();
+  select('.sidebar').hidden = false;
+  productNav.hidden = !checklist;
+  marketingNav.hidden = !marketing;
+  shortcuts.hidden = !(checklist || qa || dashboard);
+  select('#sidebar-product-search').hidden = !accountMode;
+  select('.brand-context').textContent = !accountMode ? 'Shopify checklist' : ({dashboard:'Daily overview',checklist:'Product checklist',qa:'Quality assurance',marketing:'Marketing & Paid Ads'})[view] ?? 'Team workspace';
+  if (marketing || shortcuts.hidden) return;
+  const named = state.products.filter(p => p.name.trim());
+  const canCount = !sharedWorkspace() || workspaceReady;
+  const count = n => canCount ? n : null;
+  const sections = [];
+  const controls = [];
+  const group = (label, entries) => sections.push({label,entries});
+  const item = (key,label,value,selected,action) => {controls.push(action);return {key,label,value,selected,actionIndex:controls.length-1};};
+  if (dashboard) {
+    const v=workspaceViewer;
+    const assigned=named.filter(p=>p.qaAssignee===v.id);
+    const mine=named.filter(p=>isProductUploader(p,v,teamLabels));
+    const jump = id => () => {const target=select('#'+id);if(target){target.scrollIntoView({block:'start'});target.focus({preventScroll:true});}};
+    group('Daily workspace',[
+      item('overview','Overview',null,false,jump('dashboard-heading')),
+      item('attention','Needs your attention',count(assigned.filter(p=>p.qaStatus==='pending').length+mine.filter(p=>p.qaStatus==='rework').length),false,jump('dashboard-attention')),
+      item('assignments','My QA assignments',count(assigned.length),false,jump('dashboard-assignments')),
+      item('statuses','All product statuses',count(named.length),false,jump('dashboard-statuses')),
+      item('marketing','Marketing briefing',dashboardSidebarCounts?.due??null,false,jump('dashboard-marketing')),
+      item('changelogs','Recent changelogs',null,false,jump('dashboard-changelogs')),
+      item('notifications','Unread notifications',dashboardSidebarCounts?.unread??null,false,jump('dashboard-notifications'))
+    ]);
+    group('Quick actions',[
+      ...(productAccess()?[item('my-queue','Open my QA queue',null,false,()=>navigateSidebarQueue('qa',()=>{qaFilter='my-queue';}))]:[]),
+      ...(marketingAccess()?[item('marketing-workspace','Open marketing workspace',null,false,()=>{writeRoute('marketing');showQueue('marketing');})]:[]),
+      item('profile','My profile',null,false,()=>select('#open-profile').click()),
+      item('directory','Team directory',null,false,()=>select('#open-directory').click())
+    ]);
+  } else if (qa) {
+    const scope=qaScope.value;
+    const qaChoice=(key,label,n,filter='all',person='all')=>item(key,label,count(n),!showingReview&&qaFilter===filter&&scope===person,()=>navigateSidebarQueue('qa',()=>{qaFilter=filter;qaScope.value=person;}));
+    group('QA queues',[
+      ...(signedIn?[
+        qaChoice('my-queue','My queue',named.filter(p=>isAssignedToMe(p)||isMyRework(p)).length,'my-queue'),
+        qaChoice('assigned','Assigned to me',named.filter(p=>p.qaAssignee===workspaceViewer.id).length,'all','my-assigned'),
+        qaChoice('my-rework','My rework',named.filter(isMyRework).length,'all','my-rework')
+      ]:[]),
+      qaChoice('all','All products',named.length)
+    ]);
+    group('Review status',Object.entries(qaLabels).map(([key,label])=>qaChoice(key,label,named.filter(p=>p.qaStatus===key).length,key)));
+    if(signedIn)group('Assignment',[
+      item('unassigned','Unassigned QA',count(named.filter(p=>!p.qaAssignee&&p.qaStatus==='pending').length),!showingReview&&qaFilter==='pending'&&qaAdvancedFilters.elements.namedItem('assignee').value==='',()=>navigateSidebarQueue('qa',()=>{qaFilter='pending';qaAdvancedFilters.elements.namedItem('assignee').value='';}))
+    ]);
+  } else if (checklist && accountMode) {
+    const field = key => uploadFilters.elements.namedItem(key);
+    const uploadChoice=(key,label,n,filter,value)=>item(key,label,count(n),!showingProduct&&(filter?field(filter).value===value:field('progress').value==='all'&&field('store').value==='all'&&field('shopifyStatus').value==='all'),()=>navigateSidebarQueue('checklist',()=>{if(filter)field(filter).value=value;}));
+    group('Upload overview',[
+      uploadChoice('all','All products',state.products.length),
+      uploadChoice('incomplete','Incomplete checklists',state.products.filter(p=>!checklistProgress(p).complete).length,'progress','incomplete'),
+      uploadChoice('complete','Completed checklists',state.products.filter(p=>checklistProgress(p).complete).length,'progress','complete')
+    ]);
+    group('Stores',Object.entries(storeLabels).map(([key,label])=>uploadChoice('store-'+key,label,state.products.filter(p=>p.store===key).length,'store',key)));
+  }
+  const signature=JSON.stringify([view,sections]);
+  if(signature===sidebarSignature)return;
+  sidebarSignature=signature;
+  const focused=document.activeElement?.dataset?.sidebarKey;
+  shortcuts.replaceChildren(...sections.map(({label,entries})=>{
+    const section=sidebarElement('section',null,'sidebar-group');
+    section.append(sidebarElement('h2',label,'sidebar-group-title'));
+    for(const entry of entries){
+      const control=sidebarElement('button',null,'sidebar-shortcut');
+      control.type='button';control.dataset.sidebarKey=entry.key;
+      if(entry.selected)control.setAttribute('aria-current','true');
+      control.append(sidebarElement('span',entry.label,'sidebar-shortcut-label'));
+      if(entry.value!==null)control.append(sidebarElement('span',String(entry.value),'sidebar-count'));
+      control.addEventListener('click',controls[entry.actionIndex]);section.append(control);
+    }
+    return section;
+  }));
+  if(focused)[...shortcuts.querySelectorAll('button')].find(b=>b.dataset.sidebarKey===focused)?.focus({preventScroll:true});
+}
+
 function showView(view, productDetail = false) {
   view = allowedView(view);
   const previousView = activeView;
@@ -623,8 +734,7 @@ function showView(view, productDetail = false) {
   const enteringDashboard = dashboardVisible && dashboardPage.hidden;
   select('#marketing-view').hidden = !marketingVisible;
   dashboardPage.hidden = !dashboardVisible;
-  select('.layout').classList.toggle('marketing-page', marketingVisible || dashboardVisible);
-  select('.sidebar').hidden = marketingVisible || dashboardVisible || (accountMode && !productAccess());
+  select('.layout').classList.remove('marketing-page');
   if (accountMode) newButton.hidden = marketingVisible || dashboardVisible || !productAccess();
   if (marketingVisible && (previousView !== view || !marketingWorkspace?.loaded())) marketingWorkspace?.load();
   if (dashboardVisible) {
@@ -649,6 +759,7 @@ function showView(view, productDetail = false) {
     if (view === 'qa') renderQA();
     else if (view === 'checklist') renderUploadTable();
   }
+  renderContextSidebar();
 }
 
 function matchesProduct(product, query) {
@@ -729,6 +840,7 @@ function renderUploadTable() {
   else if (selectedQaStatuses.length === 1) uploadQaSelection.textContent = qaLabels[selectedQaStatuses[0]];
   else uploadQaSelection.textContent = selectedQaStatuses.length + ' selected';
   clearUploadFilters.disabled = !hasFilters;
+  if (activeView === 'checklist') renderContextSidebar();
   uploadEmpty.querySelector('h2').textContent = loading ? 'Loading products' : productCount ? 'No matching products' : 'No products yet';
   const emptyDetails = uploadEmpty.querySelector('p');
   emptyDetails.hidden = loading;
@@ -794,6 +906,7 @@ function renderQA() {
   qaAdvancedCount.hidden = advancedCount === 0;
   clearQaFilters.disabled = !hasFilters;
   qaResultCount.textContent = loading ? '' : visible.length + (visible.length === 1 ? ' product' : ' products');
+  if (activeView === 'qa') renderContextSidebar();
   const focused = qaRows.contains(document.activeElement) ? document.activeElement : null;
   const template = select('#qa-row-template');
   const qaDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
@@ -888,6 +1001,7 @@ function replaceProducts(products, activeId = state.activeId) {
     else if (activeView === 'marketing') marketingWorkspace?.render();
     else if (activeView === 'dashboard') dashboardWorkspace?.render();
   }
+  renderContextSidebar();
 }
 
 async function workspaceRequest(token, method = 'GET', body, path = '/api/workspace') {
@@ -1093,6 +1207,7 @@ allProductsButton.addEventListener('click', event => {
   if (handlePageLink(event, allProductsButton)) returnToQueue('checklist', state.activeId);
 });
 
+select('#sidebar-product-search').addEventListener('input', renderProductList);
 productsList.addEventListener('click', event => {
   const button = event.target.closest('[data-id]');
   if (button) openProduct(button.dataset.id);
@@ -1606,6 +1721,7 @@ function setAccountPermissions(viewer) {
   select('.view-switch').hidden = !viewer;
   csvImportButton.hidden = csvExportButton.hidden = !hasProducts;
   if (!hasMarketing) marketingWorkspace?.clear();
+  if (!viewer) dashboardSidebarCounts = null;
   if (workspaceReady && allowedView(activeView) !== activeView) {
     const next = allowedView(activeView);
     writeRoute(next, null, true);
@@ -1676,6 +1792,7 @@ if (accountMode) {
         viewer: () => workspaceViewer, products: () => state.products, ready: () => workspaceReady,
         request: path => workspaceRequest(workspaceToken, 'GET', undefined, path),
         canProducts: () => productAccess(), canMarketing: () => marketingAccess(),
+        onSummary: counts => { dashboardSidebarCounts = counts; if(activeView==='dashboard')renderContextSidebar(); },
         openProduct: (id, qa) => { if (!productAccess()) return; const p = state.products.find(item => item.id === id); if (p) qa ? openReview(p) : openProduct(id); },
         openQueue: (scope = 'all', status = 'all') => {
           if (!productAccess()) return;

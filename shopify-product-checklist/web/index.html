@@ -50,7 +50,7 @@
     <a id="reset-password-return" href="/" hidden>Back to sign in</a>
   </section>
   <div class="layout">
-    <aside class="sidebar" aria-label="Product workspace">
+    <aside class="sidebar" aria-label="Contextual workspace navigation">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true"><span class="clipboard"></span></span>
         <div>
@@ -59,10 +59,16 @@
         </div>
       </div>
 
-      <nav aria-labelledby="products-heading">
-        <h2 class="products-heading" id="products-heading">Your products</h2>
-        <ul class="product-list" id="products"></ul>
-      </nav>
+      <div class="sidebar-context" id="sidebar-context">
+        <nav id="sidebar-shortcuts" aria-label="Current workspace shortcuts" hidden></nav>
+        <nav id="sidebar-products" aria-labelledby="products-heading">
+          <h2 class="products-heading" id="products-heading">Your products</h2>
+          <input class="sidebar-search" id="sidebar-product-search" type="search" placeholder="Find a product…" aria-label="Find a product in the sidebar" hidden>
+          <p class="sidebar-empty" id="sidebar-product-empty" hidden>No matching products.</p>
+          <ul class="product-list" id="products"></ul>
+        </nav>
+        <div id="sidebar-marketing" hidden></div>
+      </div>
     </aside>
 
     <main>

@@ -29,7 +29,7 @@ function pill(value){const n=el('span',value||'Backlog','mk-pill');n.dataset.sta
 async function api(body){const response=await fetch('/api/workspace/marketing',{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});const data=await response.json();if(!response.ok)throw Error(data.error||'Marketing request failed.');return data;}
 export function connectMarketing({viewer,products}){
   const workspace=document.querySelector('#marketing-workspace');
-  const sidebar=el('nav',null,'mk-nav card');sidebar.setAttribute('aria-label','Marketing sections');
+  const sidebar=el('nav',null,'mk-nav');sidebar.setAttribute('aria-label','Marketing sections');
   const main=el('div',null,'mk-main');
   const header=el('div',null,'mk-section-heading');const heading=el('h2');const description=el('p');const headingText=el('div');headingText.append(heading,description);
   const create=iconButton('plus','New item',()=>edit(defaultRecord()),'button button-primary mk-primary');
@@ -39,20 +39,23 @@ export function connectMarketing({viewer,products}){
   const body=el('div',null,'marketing-body');const editor=el('section',null,'card marketing-editor');editor.hidden=true;
   let records=[],view='Overview',month=new Date(),store='',search='',loaded=false,loading=null,generation=0,editing=false;
   const navButtons=new Map();
+  const briefing=el('section',null,'sidebar-group mk-sidebar-brief');
+  const briefCounts=el('p',null,'sidebar-brief-text');briefing.append(el('h2','Marketing snapshot','sidebar-group-title'),briefCounts);
   for(const [group,items] of groups){const section=el('div',null,'mk-nav-group');section.append(el('p',group,'mk-nav-label'));for(const [id,label] of items){const b=iconButton(id,label,()=>switchView(id),'mk-nav-button');navButtons.set(id,b);section.append(b)}sidebar.append(section)}
+  sidebar.append(briefing);
   const storeFilter=el('select',null,'field-control');storeFilter.setAttribute('aria-label','Filter store');for(const x of ['',...stores])storeFilter.add(new Option(x||'All stores',x));storeFilter.onchange=()=>{store=storeFilter.value;render()};
   const searchInput=el('input',null,'field-control');searchInput.type='search';searchInput.placeholder='Search marketing items';searchInput.setAttribute('aria-label','Search marketing items');searchInput.oninput=()=>{search=searchInput.value.toLowerCase();render()};
   const searchWrap=el('div',null,'mk-search');searchWrap.append(icon('search'),searchInput);
   const refresh=iconButton('refresh','Refresh',load,'button mk-refresh');const clearFilters=button('Clear filters',()=>{store='';search='';storeFilter.value='';searchInput.value='';render()},'mk-link');clearFilters.hidden=true;
   toolbar.append(searchWrap,storeFilter,clearFilters,refresh);
-  main.append(header,toolbar,status,editor,body);workspace.replaceChildren(sidebar,main);
+  main.append(header,toolbar,status,editor,body);workspace.replaceChildren(main);document.querySelector('#sidebar-marketing').replaceChildren(sidebar);
   function switchView(id){if(editing&&!confirm('Discard unsaved marketing item changes?'))return;const changed=id!==view;closeEditor();view=id;render();if(changed&&typeof window.matchMedia==='function'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches&&typeof headingText.animate==='function'){headingText.getAnimations?.().forEach(animation=>animation.cancel());headingText.animate([{opacity:.8,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:150,easing:'ease-out'});}}
   function defaultRecord(){return {type:view==='Paid Ads Campaigns'?'Paid campaign':view==='Product Marketing Board'?'Product promotion':view==='Creative Assets'?'Creative asset':'Post',store};}
   async function load(){
     if(loading)return loading;const current=++generation;refresh.disabled=true;
     loading=(async()=>{try{status.textContent='Loading marketing records…';const result=await api();if(current!==generation)return;records=result.records;loaded=true;status.textContent='';render()}catch(e){if(current===generation)status.textContent=e.message}finally{if(current===generation){loading=null;refresh.disabled=false}}})();return loading;
   }
-  function clear(){generation++;loading=null;loaded=false;records=[];refresh.disabled=false;closeEditor();body.replaceChildren();status.textContent='';}
+  function clear(){generation++;loading=null;loaded=false;records=[];refresh.disabled=false;closeEditor();body.replaceChildren();status.textContent='';briefCounts.textContent='';}
   function closeEditor(){editing=false;editor.hidden=true;editor.replaceChildren();body.hidden=false;toolbar.hidden=false;create.hidden=false;render();}
   function panel(title,action){const p=el('section',null,'card mk-panel');const h=el('div',null,'mk-panel-heading');h.append(el('h3',title));if(action)h.append(action);p.append(h);return p;}
   function empty(message,action){const n=el('div',null,'mk-empty');n.append(el('p',message));if(action)n.append(action);return n;}
@@ -62,6 +65,7 @@ export function connectMarketing({viewer,products}){
   function render(){
     heading.textContent=descriptions[view].label;description.textContent=descriptions[view].desc;create.querySelector('span').textContent=view==='Paid Ads Campaigns'?'New campaign':view==='Creative Assets'?'Add asset':view==='Product Marketing Board'?'New promotion':'New item';
     for(const [id,b] of navButtons){b.setAttribute('aria-pressed',String(id===view));if(id===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
+    briefCounts.textContent=loaded?records.filter(r=>r.status==='Scheduled').length+' scheduled · '+records.filter(r=>r.status==='For Review').length+' for review':'Loading marketing summary…';
     clearFilters.hidden=!store&&!search;body.replaceChildren();
     if(editing)return;
     const items=records.filter(r=>(!store||r.store===store)&&(!search||JSON.stringify(r).toLowerCase().includes(search)));
