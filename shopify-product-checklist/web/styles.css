@@ -1327,3 +1327,6 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 
 .role-checkboxes { display:grid; gap:6px; border:1px solid var(--line); padding:10px; border-radius:8px; }
 .role-checkboxes label { display:flex; gap:8px; align-items:center; }
+
+.mk-day-full,.mk-calendar-hint{display:none}
+@media(max-width:650px){.mk-day-number{display:none}.mk-day-full{display:inline}.mk-calendar-hint{display:block;color:var(--muted);font-size:.75rem;margin-top:10px}.marketing-day:not([data-events=true]):not([data-today=true]){display:none}}
