@@ -15,6 +15,7 @@ const routeTypes = {
   '/marketing.js': 'text/javascript; charset=utf-8',
   '/dashboard.js': 'text/javascript; charset=utf-8',
   '/motion.js': 'text/javascript; charset=utf-8',
+  '/shelfrelay.svg': 'image/svg+xml',
   '/fonts/inter-latin.woff2': 'font/woff2',
   '/fonts/OFL-Inter.txt': 'text/plain; charset=utf-8'
 };

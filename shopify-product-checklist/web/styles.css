@@ -1521,3 +1521,18 @@ dialog::backdrop{backdrop-filter:none}
   #upload-table .upload-name { grid-column: 1 / -1; }
   #upload-table .upload-missing { grid-column: 1 / -1; }
 }
+
+/* ShelfRelay identity: compact vector mark, crisp at every display density. */
+.brand { gap:11px; }
+.brand > div { min-width:0; }
+.brand .brand-mark { width:46px; height:46px; padding:0; background:transparent; border-radius:13px; border:1px solid #7eb19480; }
+.shelfrelay-logo { display:block; width:100%; height:auto; aspect-ratio:1; flex:none; }
+.brand .brand-name { letter-spacing:-.045em; font-weight:760; font-size:1.22rem; line-height:1.15; }
+.brand .brand-context { margin-top:3px; line-height:1.4; }
+.account-gate .account-brand { display:flex; align-items:center; gap:13px; color:var(--forest); font-size:1.65rem; font-weight:760; letter-spacing:-.045em; line-height:1.1; margin-bottom:24px; }
+.account-brand .shelfrelay-logo { width:52px; height:52px; }
+@media(max-width:740px){
+  .brand .brand-mark {width:39px;height:39px;border-radius:10px}
+  .brand .brand-name {font-size:1.08rem}
+  .account-gate .account-brand {font-size:1.45rem}
+}

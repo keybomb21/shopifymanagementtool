@@ -12,7 +12,8 @@ const sources = {
   '/profiles.js': 'web/profiles.js',
   '/marketing.js': 'web/marketing.js',
   '/dashboard.js': 'web/dashboard.js',
-  '/motion.js': 'web/motion.js'
+  '/motion.js': 'web/motion.js',
+  '/shelfrelay.svg': 'web/public/shelfrelay.svg'
 };
 
 const assets = Object.fromEntries(await Promise.all(
