@@ -1424,3 +1424,6 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 @media(prefers-reduced-motion:no-preference){
   .sidebar-shortcut,.sidebar .mk-nav-button{transition:background-color 170ms ease-out,border-color 170ms ease-out,color 170ms ease-out,transform 160ms cubic-bezier(.22,1,.36,1)}
 }
+
+/* Shared record management stays collapsed until needed. */
+.dash-manage>summary{cursor:pointer;font-size:1.05rem;font-weight:700;list-style:revert}.dash-manage>p{margin:10px 0}.dash-manage .dash-two{margin-top:12px}.dash-manage .field-control{width:100%;margin-bottom:8px}.dash-delete{color:#963441}.dash-delete-message{color:var(--muted);font-size:.83rem}.dash-delete-message:empty{display:none}

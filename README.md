@@ -48,7 +48,7 @@ The supported stores in the current product configuration are Garden Art, Jardin
 | Maintain own profile | Yes | Yes |
 | Manage invitations and member access | Yes | No |
 | Initiate member password resets | Yes | No |
-| Delete products | Yes | No |
+| Delete products | Yes | Yes |
 | Import previous shared workspaces | Yes | No |
 
 Accounts can have multiple roles, including Social Media Manager / Paid Ads Specialist. Administrators can select roles in Team settings. Marketing-only accounts have read access to product records for promotion planning but cannot modify product or QA records. Administrators can access every module. Existing accounts keep their original role until updated.
@@ -233,3 +233,7 @@ Production access is invitation-based. Keep server-side secrets out of frontend 
 
 **ShelfRelay** · Shopify product operations and quality assurance
 
+
+### Shared deletion permissions
+
+All active signed-in members can delete ShelfRelay product records (including QA history) and unpublished posts, product promotions and paid campaigns. Dashboard > Manage shared records provides access even for members without the corresponding editing role. Marketing editors can also delete eligible items from their normal editor. Published marketing records and creative asset deletion remain administrator-only. Deleting internal records does not delete products from Shopify or cancel external posts or ads. Confirmation is required; marketing deletions also check the saved record revision.

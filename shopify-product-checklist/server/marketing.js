@@ -4,16 +4,19 @@ const stages = ['Backlog','In Progress','For Review','Approved','Scheduled','Pub
 const types = ['Post','Product promotion','Paid campaign','Creative asset'];
 const fields = ['title','store','platform','scheduled','timezone','caption','asset','productId','assignee','objective','audience','priority','publishedUrl','notes','startDate','endDate','budget','spend','revenue','conversions','clicks','impressions'];
 const text = (value, max = 4000) => typeof value === 'string' ? value.trim().slice(0,max) : '';
-// Read-only operational briefing for authenticated teammates; omit campaign financials, creative details and private notes.
+// Operational briefing for authenticated teammates; omit campaign financials, creative details and private notes.
 export async function marketingDashboardSummary(request, db) {
   if (request.method !== 'GET') throw new ProductError('Method not allowed.',405);
   await db.prepare('CREATE TABLE IF NOT EXISTS shelfrelay_marketing (id TEXT PRIMARY KEY, record TEXT NOT NULL, updated_at INTEGER NOT NULL)').run();
   const rows = await db.prepare('SELECT record FROM shelfrelay_marketing ORDER BY updated_at DESC LIMIT 2000').all();
-  const keys = ['id','title','type','status','store','platform','scheduled','timezone','startDate','endDate','assignee','priority'];
+  const keys = ['id','title','type','status','store','platform','scheduled','timezone','startDate','endDate','assignee','priority','updatedAt'];
   return { records: rows.results.map(row => {const record=JSON.parse(row.record);return Object.fromEntries(keys.map(key=>[key,record[key]??'']));}) };
 }
+export function canDeleteMarketingRecord(viewer, record) {
+  return Boolean(viewer && record && (viewer.role === 'admin' || (['Post','Product promotion','Paid campaign'].includes(record.type) && stages.includes(record.status) && record.status !== 'Published')));
+}
 export async function marketingRoute(request, db, viewer, readBody) {
-  if (!canMarket(viewer)) throw new ProductError('Marketing access is required.',403);
+  if (request.method === 'GET' && !canMarket(viewer)) throw new ProductError('Marketing access is required.',403);
   await db.prepare('CREATE TABLE IF NOT EXISTS shelfrelay_marketing (id TEXT PRIMARY KEY, record TEXT NOT NULL, updated_at INTEGER NOT NULL)').run();
   if (request.method === 'GET') {
     const rows = await db.prepare('SELECT record FROM shelfrelay_marketing ORDER BY updated_at DESC LIMIT 2000').all();
@@ -22,12 +25,17 @@ export async function marketingRoute(request, db, viewer, readBody) {
   if (request.method !== 'POST') throw new ProductError('Method not allowed.',405);
   const input = await readBody(request, 32768);
   if (!input || typeof input !== 'object') throw new ProductError('Invalid marketing record.');
+  if (input.action !== 'delete' && !canMarket(viewer)) throw new ProductError('Marketing access is required.',403);
+  if (input.action === 'delete' && (!text(input.id,80) || text(input.id,80) !== input.id)) throw new ProductError('Choose a marketing item to delete.');
   const id = text(input.id,80) || crypto.randomUUID();
   const existing = await db.prepare('SELECT record FROM shelfrelay_marketing WHERE id = ?').bind(id).first();
   const previous = existing ? JSON.parse(existing.record) : null;
   if (input.action === 'delete') {
-    if (viewer.role !== 'admin') throw new ProductError('Administrator access is required.',403);
-    await db.prepare('DELETE FROM shelfrelay_marketing WHERE id = ?').bind(id).run();
+    if (!previous) throw new ProductError('This marketing item is no longer available.',404);
+    if (!canDeleteMarketingRecord(viewer, previous)) throw new ProductError('Only an administrator can delete published items or creative asset records.',403);
+    if (input.updatedAt !== previous.updatedAt) throw new ProductError('This item changed. Refresh before deleting.',409);
+    const result = await db.prepare('DELETE FROM shelfrelay_marketing WHERE id = ? AND updated_at = ?').bind(id,previous.updatedAt).run();
+    if (!result.meta.changes) throw new ProductError('This item changed. Refresh before deleting.',409);
     return { ok:true };
   }
   if (!types.includes(input.type) || !stages.includes(input.status) || !text(input.title,180)) throw new ProductError('Choose a valid title, type and status.');

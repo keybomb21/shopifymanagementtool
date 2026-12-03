@@ -136,6 +136,7 @@ let workspaceViewer = null;
 let roster = [];
 let pendingCreateToken = '';
 let pendingDeleteId;
+let pendingDeleteView = 'checklist';
 let reviewing = null;
 let qaDraft = new Set();
 let qaSkipped = new Set();
@@ -1328,21 +1329,27 @@ resubmit.addEventListener('click', () => saveResubmission('resubmit'));
 responseDraft.addEventListener('click', () => saveResubmission('qa-response-draft'));
 filter.addEventListener('change', renderChecklist);
 
-deleteButton.addEventListener('click', () => {
-  const product = currentProduct();
+function confirmProductDeletion(product) {
+  if (!product || (accountMode && (!workspaceViewer || !workspaceReady))) return;
   pendingDeleteId = product.id;
-  deleteDescription.textContent = 'This removes “' + displayName(product) + '” and its QA review ' +
-    (sharedWorkspace() ? 'from the shared workspace.' : 'from this browser.');
+  pendingDeleteView = activeView;
+  deleteDescription.textContent = 'Permanently remove “' + displayName(product) + '” and its QA history ' +
+    (sharedWorkspace() ? 'from the shared workspace.' : 'from this browser.') + ' This does not delete the product in Shopify.';
   deleteDialog.returnValue = 'cancel';
   deleteDialog.showModal();
-});
+}
+deleteButton.addEventListener('click', () => confirmProductDeletion(currentProduct()));
 
 deleteDialog.addEventListener('close', async () => {
   if (deleteDialog.returnValue !== 'delete') return;
   try {
-    await commit({ type: 'delete', id: pendingDeleteId });
-    writeRoute('checklist', null, true);
-    showQueue('checklist', { focusId: pendingDeleteId, restore: true });
+    const id = pendingDeleteId;
+    const destination = pendingDeleteView === 'dashboard' ? 'dashboard' : 'checklist';
+    await commit({ type: 'delete', id });
+    if (activeView !== destination || showingProduct || showingReview) {
+      writeRoute(destination, null, true);
+      showQueue(destination, { restore: true });
+    }
   } catch (error) {
     setSaveStatus(error.message, { error: true });
   }
@@ -1760,7 +1767,7 @@ function setAccountPermissions(viewer) {
   select('#member-actions').hidden = !viewer;
   select('#account-menu-name').textContent = viewer ? viewer.name + ' · ' + assigned.map(role => ({ admin: 'Administrator', 'product-manager': 'Product Manager', marketing: 'Social Media / Paid Ads' })[role]).filter(Boolean).join(', ') : '';
   showMemberAvatar(viewer);
-  deleteButton.hidden = !admin;
+  deleteButton.hidden = !viewer;
   uploaderSelect.disabled = !admin;
   checkedBySelect.disabled = true;
   select('#manage-accounts').hidden = !admin;
@@ -1820,6 +1827,8 @@ if (accountMode) {
       dashboardWorkspace = connectDashboard({
         viewer: () => workspaceViewer, products: () => state.products, ready: () => workspaceReady,
         request: path => workspaceRequest(workspaceToken, 'GET', undefined, path),
+        deleteProduct: id => confirmProductDeletion(state.products.find(p=>p.id===id)),
+        deleteMarketing: record => workspaceRequest(workspaceToken, 'POST', {action:'delete',id:record.id,updatedAt:record.updatedAt}, '/api/workspace/marketing'),
         canProducts: () => productAccess(), canMarketing: () => marketingAccess(),
         onSummary: counts => { dashboardSidebarCounts = counts; if(activeView==='dashboard')renderContextSidebar(); },
         openProduct: (id, qa) => { if (!productAccess()) return; const p = state.products.find(item => item.id === id); if (p) qa ? openReview(p) : openProduct(id); },

@@ -31,10 +31,12 @@ export function summarizeDashboard(products,viewer,marketing=[],now=new Date()){
   due.sort(order);late.sort(order);
   return {named,assigned,mine,pending,rework,incomplete,qa:counts(named,qaLabels,'qaStatus'),shopify:counts(named,shopifyLabels,'shopifyStatus'),assignedQa:counts(assigned,qaLabels,'qaStatus'),due,late,marketingReview:active.filter(r=>r.status==='For Review')};
 }
-export function connectDashboard({viewer,products,ready,request,canProducts,canMarketing,openProduct,openQueue,openMarketing,openChangelog,openNotifications,onSummary=()=>{}}){
+export function connectDashboard({viewer,products,ready,request,canProducts,canMarketing,openProduct,openQueue,openMarketing,openChangelog,openNotifications,deleteProduct,deleteMarketing,onSummary=()=>{}}){
   const root=document.querySelector('#dashboard-workspace'),greeting=document.querySelector('#dashboard-greeting');
   let logs=null,marketing=null,inbox=null,errors={},loading=null,lastLoad=0,loadedViewer='';
   let animateNextEntry=false;
+  let manageOpen=false,productQuery='',marketingQuery='',deletingMarketing=false;
+  let deletionMessage='';
   function enter(){ animateNextEntry=true; }
   function animateMetrics(grid){
     // Wait until both the product records and the dashboard briefing are ready.
@@ -54,6 +56,29 @@ export function connectDashboard({viewer,products,ready,request,canProducts,canM
   function breakdown(title,counts,total,labels){const n=el('div',null,'dash-breakdown');n.append(el('h3',title));for(const [key,label] of Object.entries(labels)){const line=el('div',null,'dash-breakdown-row'),bar=el('progress',null,'dash-progress');bar.max=Math.max(1,total);bar.value=counts[key]??0;bar.dataset.status=key;bar.setAttribute('aria-label',label+' '+bar.value+' of '+total);line.append(el('span',label),bar,el('strong',counts[key]??0));n.append(line)}return n}
   function marketRow(r){return row(r.title,[r.kind,r.dueAt?.replace('T',' '),r.timezone,r.store,r.platform,r.assignedToMe?'Assigned to you':r.assignee].filter(Boolean).join(' · '),pill(r.status,r.status.toLowerCase().replaceAll(' ','-')))}
   function section(title,list,fn,message){const d=el('div',null,'dash-task-group');d.append(el('h3',title),...(list.length?bounded(list,fn):[empty(message)]));return d}
+  function managementPanel(){
+    const panel=el('details',null,'card dash-panel dash-manage');panel.open=manageOpen;
+    panel.addEventListener('toggle',()=>{manageOpen=panel.open;});
+    panel.append(el('summary','Manage shared records'),el('p','All members can remove product records and unpublished posts or campaigns. Deletion is permanent in ShelfRelay and does not change Shopify or external advertising accounts.','dash-muted'));
+    const grid=el('div',null,'dash-two');
+    function searchSection(title,placeholder,query,setQuery,list,draw,available){
+      const section=el('section',null,'dash-task-group'),search=el('input',null,'field-control'),results=el('div'),label=el('p',null,'dash-muted');
+      search.type='search';search.placeholder=placeholder;search.setAttribute('aria-label',placeholder);search.value=query;search.disabled=!available;
+      const update=()=>{const q=normalize(search.value),items=list().filter(item=>normalize([item.name??item.title,item.sku,item.store,item.platform,item.type].filter(Boolean).join(' ')).includes(q));label.textContent=available?items.length+' matching records'+(items.length>20?' · showing first 20; refine search':''):'Records are not available yet.';results.replaceChildren(...items.slice(0,20).map(draw));if(available&&!items.length)results.append(empty('No matching records.'));};
+      search.addEventListener('input',()=>{setQuery(search.value);update()});section.append(el('h3',title),search,label,results);update();return section;
+    }
+    grid.append(searchSection('Products','Search product name or SKU',productQuery,v=>productQuery=v,()=>products(),p=>row(p.name?.trim()||'Untitled product',[storeLabels[p.store],p.sku,qaLabels[p.qaStatus]].filter(Boolean).join(' · '),null,button('Delete',()=>deleteProduct(p.id),'dash-link dash-delete')),ready()));
+    const deletable=()=> (marketing??[]).filter(r=>['Post','Product promotion','Paid campaign'].includes(r.type)&&r.status!=='Published');
+    grid.append(searchSection('Unpublished marketing items','Search posts or campaigns',marketingQuery,v=>marketingQuery=v,deletable,r=>row(r.title,[r.type,r.store,r.status,r.scheduled?.replace('T',' '),r.startDate].filter(Boolean).join(' · '),null,button('Delete',()=>removeMarketing(r),'dash-link dash-delete')),Boolean(marketing)));
+    panel.append(grid);const message=el('p',deletionMessage,'dash-delete-message');message.setAttribute('role','status');panel.append(message);return panel;
+  }
+  async function removeMarketing(record){
+    if(deletingMarketing||!viewer()||!confirm('Permanently delete “'+record.title+'” from ShelfRelay? This does not cancel or remove anything on an external platform.'))return;
+    deletingMarketing=true;deletionMessage='';
+    try{await deleteMarketing(record);marketing=(marketing??[]).filter(r=>r.id!==record.id);deletionMessage='Marketing item deleted.';render();await load(true);}
+    catch(error){deletionMessage=error.message||'Could not delete this item.';render();}
+    finally{deletingMarketing=false;}
+  }
   function render(){
     const v=viewer();if(!v)return;
     if(loadedViewer&&loadedViewer!==v.id){logs=marketing=inbox=null;errors={};lastLoad=0}
@@ -76,6 +101,7 @@ export function connectDashboard({viewer,products,ready,request,canProducts,canM
     const news=panel('Recent changelogs','Latest five published workspace updates.',button('View all changelogs',()=>openChangelog()));
     if(logs?.length){const scroll=el('div',null,'dash-table-scroll'),table=el('table',null,'dash-table'),head=el('thead'),tr=el('tr');for(const label of ['Date','Update','Summary','Published by','Action']){const th=el('th',label);th.scope='col';tr.append(th)}head.append(tr);const tb=el('tbody');for(const entry of logs.slice(0,5)){const r=el('tr'),note=String(entry.notes??'').replace(/\s+/g,' ').trim();for(const value of [entry.publishedAt?dateTime.format(entry.publishedAt):'—',entry.title,note.length>150?note.slice(0,147)+'…':note,entry.authorName])r.append(el('td',value));const a=el('td');a.append(button('Read',()=>openChangelog(entry)));r.append(a);tb.append(r)}table.append(head,tb);scroll.append(table);news.append(scroll)}else news.append(empty(errors.logs||(!logs?'Loading changelogs…':'No changelog updates published yet.')));root.append(news);
     const notes=panel('Recent unread notifications','Updates addressed to your account.',button('Open notifications',openNotifications));const unread=inbox?.items?.filter(n=>!n.readAt)??[];const kinds={assigned:'QA assigned',resubmitted:'Resubmitted',approved:'Approved',rework:'Rework requested',cancelled:'Cancelled',changelog:'Changelog'};notes.append(...(unread.length?bounded(unread,n=>row(n.title??n.productName??'Workspace update',[kinds[n.kind]??'Update',n.actorName,n.createdAt?dateTime.format(n.createdAt):''].filter(Boolean).join(' · '))):[empty(errors.inbox||(!inbox?'Loading notifications…':'No unread notifications in the recent list.'))]));root.append(notes);
+    root.append(managementPanel());
   }
   async function load(force=false){
     const v=viewer();if(!v||loading)return loading;if(!force&&loadedViewer===v.id&&Date.now()-lastLoad<30000)return;
