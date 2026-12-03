@@ -101,8 +101,6 @@
           </form>
           <a class="personal-link" href="/">Open personal checklist</a>
         </section>
-        <div class="workspace-split" id="workspace-split">
-        <div class="workspace-queues">
         <section id="checklist-view" aria-labelledby="checklist-view-heading">
         <header class="page-heading">
           <div>
@@ -247,16 +245,13 @@
             <div class="empty qa-empty" id="qa-empty" role="status"></div>
           </div>
         </section>
-        </div>
-        <dialog class="inspector" id="product-inspector" aria-labelledby="inspector-product">
-          <header class="inspector-header">
-            <div>
-              <h2 id="inspector-product" tabindex="-1"></h2>
-              <div class="inspector-meta"><span id="inspector-sku" hidden></span><span class="qa-badge" id="inspector-badge"></span></div>
-            </div>
-            <button class="button" id="all-products" type="button" aria-label="Close product inspector">Close</button>
+        <section class="checklist-page" id="product-page" aria-labelledby="product-heading" hidden>
+          <header class="detail-header">
+            <a class="button detail-back" id="all-products" href="/">← Back to product list</a>
+            <h1 id="product-heading" tabindex="-1"></h1>
+            <div class="detail-meta"><span id="product-sku-summary" hidden></span><span class="qa-badge" id="product-badge"></span></div>
           </header>
-        <div id="checklist-content" class="inspector-body">
+        <div id="checklist-content" class="detail-body">
         <section class="card progress-card" aria-labelledby="missing-heading">
           <div>
             <h2 id="missing-heading">What’s missing</h2>
@@ -271,7 +266,7 @@
             <progress class="progress-track" id="progress-track" value="0" aria-labelledby="progress-heading"></progress>
           </div>
         </section>
-        <section id="inspector-rework" class="inspector-section" aria-labelledby="published-rework-heading" hidden>
+        <section id="product-rework" class="detail-section" aria-labelledby="published-rework-heading" hidden>
           <h3 id="published-rework-heading">Rework requested</h3>
           <p id="published-rework-note"></p>
           <ul id="published-rework-tags" class="reason-tags" aria-label="Published rework reasons"></ul>
@@ -352,24 +347,23 @@
           </div>
         </section>
         </div>
-          <footer class="inspector-footer">
-            <p class="inspector-feedback" id="inspector-feedback" role="status" hidden></p>
-            <div class="inspector-actions">
+          <footer class="detail-footer">
+            <p class="detail-feedback" id="product-feedback" role="status" hidden></p>
+            <div class="detail-actions">
               <button class="button" type="button" id="review-from-product">Review product</button>
               <button class="button" type="button" id="resubmit-draft" hidden>Save draft</button>
               <button class="button button-primary" type="button" id="resubmit-qa" hidden>Resubmit for QA</button>
             </div>
           </footer>
-        </dialog>
-  <dialog class="inspector" id="review-dialog" aria-labelledby="review-product">
-    <header class="inspector-header">
-      <div>
-        <h2 id="review-product" tabindex="-1"></h2>
-        <div class="inspector-meta"><span id="review-sku" hidden></span><span class="qa-badge" id="review-badge"></span></div>
-      </div>
-      <button type="button" class="button" id="review-close" aria-label="Close QA inspector">Close</button>
-    </header>
-    <form id="review-form" class="inspector-body">
+        </section>
+        <section class="checklist-page" id="review-page" aria-labelledby="review-product" hidden>
+          <header class="detail-header">
+            <a class="button detail-back" id="review-close" href="/?view=qa">← Back to QA queue</a>
+            <h1 id="review-product" tabindex="-1"></h1>
+            <div class="detail-meta"><span id="review-sku" hidden></span><span class="qa-badge" id="review-badge"></span></div>
+          </header>
+    <form id="review-form" class="detail-body">
+      <section class="card review-information" aria-label="Review details">
       <div class="review-fields">
         <div>
           <label class="field-label" for="review-status">QA status</label>
@@ -379,14 +373,15 @@
           <label class="field-label" for="qa-checked-by">Checked by</label>
           <select class="field-control status-select" id="qa-checked-by"></select>
         </div>
-      </div>
-      <p class="review-identity" id="review-identity" hidden></p>
       <div class="review-notes" id="review-assignment" hidden>
         <label class="field-label" for="review-assignee">Assigned to QA</label>
         <select class="field-control status-select" id="review-assignee"></select>
         <p class="share-feedback" id="review-assignment-feedback" role="status"></p>
       </div>
-      <section class="review-checklist" aria-labelledby="qa-checklist-heading">
+      </div>
+      <p class="review-identity" id="review-identity" hidden></p>
+      </section>
+      <section class="card review-checklist" aria-labelledby="qa-checklist-heading">
         <div class="checklist-head">
           <h3 id="qa-checklist-heading">QA checklist</h3>
           <span class="group-count qa-count" id="qa-checklist-progress" role="status"></span>
@@ -395,7 +390,7 @@
         <label class="filter"><input id="qa-unchecked-only" type="checkbox"> Show unchecked only</label>
         <div class="groups" id="qa-check-groups"></div>
       </section>
-      <div class="review-notes" id="review-notes">
+      <div class="card review-notes" id="review-notes">
         <fieldset id="rework-reasons" class="reason-fieldset">
           <legend class="field-label">Rework reasons</legend>
           <div id="rework-reason-options" class="reason-tags"></div>
@@ -408,18 +403,16 @@
         <ol></ol>
       </details>
     </form>
-    <footer class="inspector-footer">
-      <p class="inspector-feedback" id="review-feedback" role="status" hidden></p>
+    <footer class="detail-footer">
+      <p class="detail-feedback" id="review-feedback" role="status" hidden></p>
       <p class="dialog-error" id="review-error" role="alert" hidden></p>
-      <div class="inspector-actions">
+      <div class="detail-actions">
         <button type="button" class="button" id="review-upload">Upload checklist</button>
         <button type="button" class="button" id="review-draft">Save draft</button>
         <button type="submit" form="review-form" class="button button-primary" id="review-save">Save review</button>
       </div>
     </footer>
-  </dialog>
-
-        </div>
+        </section>
       </div>
     </main>
   </div>
@@ -637,7 +630,7 @@ What’s included (if applicable):</pre>
 
   <template id="upload-row-template">
     <tr role="row">
-      <td role="cell" class="upload-name"><button class="product-name-link" type="button"></button><span class="row-sku" hidden></span></td>
+      <td role="cell" class="upload-name"><a class="product-name-link"></a><span class="row-sku" hidden></span></td>
       <td role="cell" data-label="Shopify Status" class="upload-shopify"><span class="shopify-badge"></span></td>
       <td role="cell" data-label="Uploaded By" class="upload-uploader"></td>
       <td role="cell" data-label="Review Progress" class="upload-review-progress">
@@ -654,7 +647,7 @@ What’s included (if applicable):</pre>
 
   <template id="qa-row-template">
     <tr role="row">
-      <td role="cell" class="qa-name"><button class="product-name-link" type="button"></button><span class="row-sku" hidden></span></td>
+      <td role="cell" class="qa-name"><a class="product-name-link"></a><span class="row-sku" hidden></span></td>
       <td role="cell" data-label="Uploaded by" class="qa-uploader"></td>
       <td role="cell" data-label="Shopify status"><span class="qa-shopify shopify-badge"></span></td>
       <td role="cell" data-label="Checklist">

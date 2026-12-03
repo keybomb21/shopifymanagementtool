@@ -118,7 +118,9 @@ export async function openAccountWorkspace({ onSession, readBrowserProducts, onI
     showMessage(error);
     try {
       await requestAccount(`/api/account/${mode}`, 'POST', payload);
-      location.replace(previousWorkspace ? `/#workspace=${encodeURIComponent(previousWorkspace)}` : '/');
+      const destination = new URL(location.href);
+      destination.hash = previousWorkspace ? 'workspace=' + encodeURIComponent(previousWorkspace) : '';
+      location.replace(destination.pathname + destination.search + destination.hash);
     } catch (failure) {
       showMessage(error, failure.message);
     } finally {
