@@ -1776,3 +1776,178 @@ dialog::backdrop{backdrop-filter:none}
 #member-welcome-dialog button:disabled{opacity:.6;cursor:not-allowed}
 @media(max-width:480px){#member-welcome-dialog{padding:18px}#member-welcome-dialog .dialog-actions button{flex:1}#member-welcome-dialog h2{font-size:1.35rem}.welcome-guide{padding:12px}}
 @media(prefers-reduced-motion:no-preference){#member-welcome-dialog .button{transition:background-color 150ms ease-out,border-color 150ms ease-out}}
+
+/* Responsive workspace overhaul. Full-width content on phones and tablets;
+   the desktop sidebar remains persistent. Only intentional boards/tables scroll sideways. */
+.sidebar-top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.sidebar-toggle{display:none}
+@media(max-width:1180px){
+  .layout,.layout.marketing-page{display:block;min-width:0}
+  .sidebar{position:static;height:auto;min-height:0;max-height:none;padding:14px clamp(12px,3vw,26px);gap:12px;overflow:visible}
+  .sidebar-top .brand{flex:1;min-width:0;padding:0}
+  .sidebar-top .brand-mark{width:40px;height:40px}
+  .sidebar-top .brand-name{font-size:1.12rem}
+  .sidebar-top .brand-context{font-size:.74rem;overflow-wrap:anywhere}
+  .sidebar-toggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;min-height:44px;padding:8px 11px;border:1px solid #ffffff38;border-radius:8px;color:#e9f3ed;background:#ffffff0c;font-size:.8rem;font-weight:650}
+  .sidebar-toggle:hover,.sidebar-toggle[aria-expanded=true]{background:#ffffff18}
+  .sidebar-toggle svg{width:18px;height:18px;flex:none}
+  .sidebar-toggle .sidebar-toggle-chevron{width:15px;height:15px}
+  .sidebar-toggle[aria-expanded=true] .sidebar-toggle-chevron{transform:rotate(180deg)}
+  .sidebar:not([data-compact-open=true]) .sidebar-context{display:none}
+  .sidebar-context{flex:none;display:grid;gap:14px;max-height:min(52dvh,480px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:4px 4px 8px 0;min-width:0}
+  #sidebar-shortcuts,.sidebar .mk-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;overflow:visible;align-items:start}
+  .sidebar-group,.sidebar .mk-nav-group{min-width:0;flex:none}
+  .sidebar-group+.sidebar-group,.sidebar .mk-nav-group+.mk-nav-group{border-left:0;border-top:1px solid #ffffff20;margin:0;padding:5px 0 0}
+  .sidebar-group-title,.sidebar .mk-nav-label{display:block;padding:7px 6px 5px;margin:0}
+  .sidebar-shortcut,.sidebar .mk-nav-button{min-height:44px;padding:8px 7px;white-space:normal;overflow-wrap:anywhere}
+  .sidebar .mk-nav-button svg{display:block}
+  .sidebar-context #sidebar-products{min-height:0}
+  .sidebar-context .product-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:none;overflow:visible;gap:6px}
+  .sidebar-context .product-list>li{min-width:0;flex:none}
+  .sidebar-context .product-link{height:100%;min-height:56px}
+  .sidebar-search{max-width:none;min-height:44px}
+  main{padding:20px clamp(14px,3vw,30px) 36px;min-width:0}
+  .content,.content>section,.page-heading>div,#dashboard-workspace,#marketing-workspace,.dash-content-stack,.marketing-body,.mk-main{min-width:0;max-width:100%}
+  .workspace-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px;margin-bottom:22px;top:0}
+  .workspace-toolbar .view-switch{display:flex;flex-wrap:wrap;flex:1 1 100%;width:100%;min-width:0;max-width:100%;gap:4px}
+  .workspace-toolbar .view-switch button{flex:1 1 0;min-width:0;min-height:44px;padding:7px 8px;font-size:.84rem;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+  .workspace-actions{display:flex;flex:1 1 100%;min-width:0;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+  .workspace-toolbar .new-button{margin-right:auto;min-height:44px}
+  .workspace-toolbar .member-actions{flex:0 1 auto;min-width:0;max-width:100%;margin-left:auto;gap:7px}
+  .account-menu{min-width:0;max-width:100%}
+  .account-menu summary{min-width:0;max-width:min(100%,440px);min-height:44px}
+  #account-menu-name{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .account-menu-panel{max-width:calc(100vw - 36px);max-height:65dvh;overflow:auto}
+  .account-menu-panel button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+  .notification-toggle{width:44px;min-height:44px}
+  .workspace-actions .save-status{flex:1 1 100%;order:10;overflow-wrap:anywhere}
+  .page-heading{margin-bottom:16px}
+  .page-heading h1,.detail-header h1{font-size:clamp(1.6rem,3.2vw,2.35rem);line-height:1.18}
+  .page-heading p{font-size:.88rem}
+  .queue-scroll{max-height:none;overflow-x:auto;overflow-y:visible}
+  .upload-filter-grid>div,.qa-advanced-grid>div,.review-fields>*,.identity-fields>*{min-width:0}
+  .upload-filter-grid,.qa-advanced-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .upload-filters .field-control,.qa-advanced-grid .field-control,.qa-table-controls .field-control{min-height:44px;width:100%;min-width:0}
+  .qa-filter-options{min-width:0}
+  .qa-filters button,#qa-advanced-toggle,.upload-filter-footer .button,.qa-advanced-footer .button{min-height:44px}
+  .dash-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .dash-attention-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dash-metric,.dash-panel,.dash-task-group,.mk-panel,.mk-metric,.marketing-editor{min-width:0;max-width:100%}
+  .dash-label,.dash-pill,.mk-pill,.qa-badge{white-space:normal;overflow-wrap:anywhere}
+  .dash-table-scroll{max-width:100%;overflow-x:auto}
+  .marketing-board{max-width:100%;min-width:0;overscroll-behavior-inline:contain}
+  .mk-form-grid .field-control,.mk-search .field-control,.mk-toolbar>select{min-height:44px;min-width:0}
+  .mk-calendar-button,.mk-primary,.mk-refresh{min-height:44px}
+  .mk-day-add{min-width:28px;min-height:30px}
+  .detail-actions .button,.detail-back{min-height:44px}
+  dialog{max-height:calc(100dvh - 24px);max-width:calc(100% - 24px);overflow:auto;overscroll-behavior:contain}
+  dialog .dialog-actions{flex-wrap:wrap}
+  dialog .dialog-actions button{min-height:44px}
+  dialog input:not([type=checkbox]):not([type=radio]),dialog select,dialog textarea{max-width:100%;min-width:0}
+  #profile-dialog #profile-shift-days span{min-height:40px}
+  #accounts-dialog .account-buttons .button{min-height:44px}
+}
+@media(max-width:1180px){
+  /* The QA table previously required 1140px, even in a tablet-width container.
+     Use the labelled card rows until there is genuinely enough space. */
+  @container (max-width:1139px){
+    #qa-table,#qa-table tbody{display:block;min-width:0;width:100%}
+    #qa-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    #qa-table tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start;padding:14px 16px;border-top:1px solid var(--line)}
+    #qa-table td,#qa-table td:first-child,#qa-table td:last-child{width:auto;min-width:0;padding:0;border:0;white-space:normal;overflow-wrap:anywhere}
+    #qa-table td[data-label]::before{display:block;content:attr(data-label);margin-bottom:4px;font-size:.75rem;font-weight:650;color:var(--muted)}
+    #qa-table .qa-name{grid-column:1/-1;grid-row:auto;align-self:start}
+    #qa-table .qa-note{grid-column:1/-1;width:auto}
+    #qa-table .qa-review{grid-column:1/-1;grid-row:auto;text-align:left}
+    #qa-table .qa-review .button{min-height:44px}
+    #qa-table .product-name-link{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal;overflow-wrap:anywhere}
+    #qa-table .row-sku{white-space:normal;overflow-wrap:anywhere}
+    #qa-table .queue-preview{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+    #qa-table .qa-badge::before{flex:none}
+  }
+}
+@media(max-width:820px){
+  .workspace-toolbar{position:relative}
+  .dash-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dash-attention-grid,.dash-two,.mk-overview-grid{grid-template-columns:1fr}
+  .dash-panel,.mk-panel{padding:14px}
+  .dash-metric,.mk-metric{padding:13px}
+  .upload-filter-grid,.qa-advanced-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .upload-filter-search{grid-column:1/-1}
+  .review-information .review-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mk-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  .mk-weekday,.mk-day-number{display:none}
+  .mk-day-full{display:inline}
+  .mk-calendar-hint{display:block;color:var(--muted);font-size:.75rem;margin-top:10px}
+  .marketing-calendar{grid-template-columns:minmax(0,1fr);gap:8px;background:none;border:0}
+  .marketing-day{min-height:0;border:1px solid var(--line);border-radius:8px;padding:10px}
+  .marketing-day.mk-blank,.marketing-day:not([data-events=true]):not([data-today=true]){display:none}
+  .mk-calendar-event{font-size:.82rem;min-height:40px;padding:9px}
+  .mk-day-add{min-width:38px;min-height:38px}
+  .mk-form-grid{grid-template-columns:minmax(0,1fr)}
+  .marketing-lane{flex-basis:min(280px,85vw)}
+  .mk-toolbar>select{flex:1 1 130px}
+}
+@media(max-width:540px){
+  .sidebar{padding:12px;gap:10px}
+  .sidebar-toggle{padding:8px;gap:5px;font-size:.75rem}
+  .sidebar-toggle .sidebar-toggle-chevron{display:none}
+  .sidebar-top .brand-name{font-size:1rem}
+  .sidebar-top .brand-mark{width:36px;height:36px}
+  #sidebar-shortcuts,.sidebar .mk-nav,.sidebar-context .product-list{grid-template-columns:minmax(0,1fr)}
+  main{padding:14px 12px 28px}
+  .workspace-toolbar{padding:8px;gap:8px;margin-bottom:17px}
+  .workspace-toolbar .view-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  .workspace-toolbar .view-switch button{width:100%;font-size:.8rem;min-height:43px;padding:6px}
+  .workspace-actions{justify-content:flex-start}
+  .workspace-toolbar .member-actions{flex:1 1 145px;justify-content:flex-end}
+  .account-menu{flex:0 1 auto}
+  .account-menu summary{padding-inline:7px;max-width:100%}
+  #account-menu-name{max-width:135px}
+  .workspace-toolbar .new-button{font-size:.78rem;padding-inline:8px;white-space:nowrap}
+  .page-heading h1,.detail-header h1{font-size:1.65rem}
+  .page-heading p{font-size:.83rem}
+  .upload-filters,.qa-advanced-filters,.qa-table-top{padding:12px}
+  .upload-filter-grid,.qa-advanced-grid{gap:10px 8px}
+  .qa-table-controls{width:100%}
+  .qa-table-controls .qa-search-wrap{width:100%;flex-basis:100%}
+  .qa-filters{width:100%;gap:6px}
+  .qa-filters button{flex:1 1 auto;font-size:.78rem}
+  .product-table .product-name-link{display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal;overflow-wrap:anywhere}
+  .product-table .row-sku{white-space:normal;overflow-wrap:anywhere}
+  #qa-table tbody tr,#upload-table tbody tr{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;padding:13px 12px}
+  #qa-table .qa-review .button{width:100%}
+  #qa-table .qa-name,#upload-table .upload-name{grid-column:1/-1}
+  .dash-metrics,.mk-metrics{gap:8px}
+  .dash-label,.mk-metric-top{font-size:.77rem}
+  .dash-number,.mk-value{font-size:1.65rem}
+  .dash-brief-counts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dash-brief-counts>div:last-child{grid-column:1/-1}
+  .dash-breakdown-row{grid-template-columns:minmax(70px,1fr) minmax(30px,1fr) 30px;gap:6px}
+  .dash-panel-header,.mk-panel-heading{gap:8px}
+  .mk-search{flex-basis:100%}
+  .mk-refresh span{display:inline}
+  .mk-section-heading h2{font-size:1.18rem}
+  .mk-form-actions>.button{flex:1 1 auto}
+  .review-information .review-fields,.review-fields{grid-template-columns:minmax(0,1fr)}
+  .identity,.progress-card,.detail-section,.review-information,#review-page .review-checklist,#review-page #review-notes{padding:13px}
+  .identity-head,.checklist-head{flex-wrap:wrap}
+  .detail-footer{position:static;padding:10px}
+  .detail-actions .button{flex:1 1 auto;white-space:normal}
+  .check-label{padding:10px;gap:8px}
+  .group-heading{padding:12px}
+  .skip-check{margin-right:8px}
+  #profile-dialog .profile-photo-row{flex-wrap:wrap}
+  #profile-dialog .profile-photo-controls{flex:1 1 180px}
+  #profile-dialog #profile-shift-days span{min-height:44px}
+}
+@media(max-width:360px){
+  .sidebar-toggle span{max-width:68px;white-space:normal;line-height:1.2}
+  .workspace-toolbar .member-actions{flex-basis:100%;justify-content:flex-end}
+  #account-menu-name{max-width:180px}
+  .upload-filter-grid,.qa-advanced-grid{grid-template-columns:minmax(0,1fr)}
+  .dash-metric,.mk-metric{padding:10px}
+}
+@media(prefers-reduced-motion:no-preference){.sidebar-toggle .sidebar-toggle-chevron{transition:transform 150ms ease-out}}

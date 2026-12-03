@@ -72,6 +72,7 @@
   </section>
   <div class="layout">
     <aside class="sidebar" aria-label="Contextual workspace navigation">
+      <div class="sidebar-top">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true"><img src="/shelfrelay.svg" class="shelfrelay-logo" width="46" height="46" alt=""></span>
         <div>
@@ -80,6 +81,12 @@
         </div>
       </div>
 
+      <button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-controls="sidebar-context" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        <span>Workspace menu</span>
+        <svg class="sidebar-toggle-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      </div>
       <div class="sidebar-context" id="sidebar-context">
         <nav id="sidebar-shortcuts" aria-label="Current workspace shortcuts" hidden></nav>
         <nav id="sidebar-products" aria-labelledby="products-heading">

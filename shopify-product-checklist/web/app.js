@@ -129,6 +129,39 @@ const teamRoster = select('#team-roster');
 const issuedInvite = select('#issued-invite');
 const issuedCode = select('#issued-code');
 const viewButtons = [...document.querySelectorAll('[data-view]')];
+// Compact workspace menu for phones and tablets. Desktop navigation is
+// unaffected, and responsive visibility follows CSS rather than inline styles.
+function connectResponsiveSidebar(sidebar, toggle, context, compact) {
+  const expanded = () => toggle.getAttribute('aria-expanded') === 'true';
+  function setOpen(open, restoreFocus = false) {
+    toggle.setAttribute('aria-expanded', String(open));
+    sidebar.dataset.compactOpen = String(open);
+    if (!open && restoreFocus && compact.matches) toggle.focus({preventScroll:true});
+  }
+  setOpen(false);
+  toggle.addEventListener('click', () => setOpen(!expanded()));
+  sidebar.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && compact.matches && expanded()) {
+      event.preventDefault();
+      setOpen(false,true);
+    }
+  });
+  // Close before an intentional navigation, not when typing into product search.
+  context.addEventListener('click', event => {
+    if (!compact.matches || !expanded()) return;
+    const button = event.target.closest('.sidebar-shortcut, .product-link, .mk-nav-button');
+    if (button && !button.disabled) setOpen(false,context.contains(document.activeElement));
+  }, true);
+  const reset = () => {
+    if (compact.matches) setOpen(false,context.contains(document.activeElement));
+    else setOpen(false);
+  };
+  if (typeof compact.addEventListener === 'function') compact.addEventListener('change',reset);
+  else compact.addListener?.(reset);
+  return () => { if (compact.matches && expanded()) setOpen(false,context.contains(document.activeElement)); };
+}
+
+const closeCompactSidebar = connectResponsiveSidebar(select('.sidebar'),select('#sidebar-toggle'),select('#sidebar-context'),window.matchMedia('(max-width: 1180px)'));
 
 let workspaceToken = readWorkspaceToken();
 let workspaceReady = false;
@@ -772,6 +805,7 @@ function animateWorkspaceEntry(view) {
 function showView(view, productDetail = false) {
   view = allowedView(view);
   const previousView = activeView;
+  if (previousView !== view) closeCompactSidebar();
   activeView = view;
   const canView = teamGate.hidden && (!accountMode || productAccess());
   const marketingVisible = teamGate.hidden && view === 'marketing' && marketingAccess();
@@ -1795,6 +1829,7 @@ function setAccountPermissions(viewer) {
   newButton.hidden = !hasProducts || ['marketing','dashboard'].includes(activeView);
   select('#member-actions').hidden = !viewer;
   select('#account-menu-name').textContent = viewer ? viewer.name + ' · ' + assigned.map(role => ({ admin: 'Administrator', 'product-manager': 'Product Manager', marketing: 'Social Media / Paid Ads' })[role]).filter(Boolean).join(', ') : '';
+  select('#account-menu-name').title = select('#account-menu-name').textContent;
   showMemberAvatar(viewer);
   deleteButton.hidden = !viewer;
   uploaderSelect.disabled = !admin;
