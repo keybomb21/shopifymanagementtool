@@ -71,9 +71,9 @@
           <nav class="view-switch" aria-label="Workspace views">
             <button type="button" data-view="checklist" aria-pressed="true">Checklist</button>
             <button type="button" data-view="qa" aria-pressed="false">QA review</button>
+            <button type="button" data-view="marketing" aria-pressed="false" hidden>Marketing &amp; Paid Ads</button>
           </nav>
           <div class="workspace-actions">
-            <button type="button" class="button" id="open-marketing" hidden>Marketing &amp; Paid Ads</button>
             <p id="save-status" class="save-status" role="status" hidden></p>
             <button class="button button-primary new-button" id="new-product" type="button">
               <span class="plus" aria-hidden="true"></span> New product
@@ -122,7 +122,15 @@
           </form>
           <a class="personal-link" href="/">Open personal checklist</a>
         </section>
-        <section id="marketing-home" class="card" hidden><h1>Marketing &amp; Paid Ads</h1><p>Open the marketing workspace to manage campaigns, content and product promotion.</p><button class="button button-primary" id="marketing-home-open" type="button">Open marketing workspace</button></section>
+        <section id="marketing-view" aria-labelledby="marketing-heading" hidden>
+          <header class="page-heading">
+            <div>
+              <h1 id="marketing-heading" tabindex="-1">Marketing &amp; Paid Ads</h1>
+              <p>Plan content, manage campaigns and promote products across your stores.</p>
+            </div>
+          </header>
+          <div id="marketing-workspace"></div>
+        </section>
         <section id="checklist-view" aria-labelledby="checklist-view-heading">
         <header class="page-heading">
           <div>

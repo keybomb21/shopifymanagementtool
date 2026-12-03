@@ -140,6 +140,7 @@ let qaSkipped = new Set();
 const reviewEdits = new Map();
 const responseEdits = new Map();
 let activeView = 'checklist';
+let marketingWorkspace = null;
 let showingProduct = false;
 let showingReview = false;
 const queuePositions = new Map();
@@ -267,10 +268,25 @@ function defaultView() {
   return workspaceToken && !accountMode ? 'qa' : 'checklist';
 }
 
+function productAccess(viewer = workspaceViewer) {
+  return !accountMode || Boolean(viewer && (viewer.role === 'admin' || (viewer.roles ?? [viewer.role]).includes('product-manager')));
+}
+function marketingAccess(viewer = workspaceViewer) {
+  return accountMode && Boolean(viewer && (viewer.role === 'admin' || (viewer.roles ?? [viewer.role]).includes('marketing')));
+}
+function allowedView(view) {
+  if (!accountMode || !workspaceViewer) return view === 'marketing' && !accountMode ? defaultView() : view;
+  if (view === 'marketing' && !marketingAccess()) return 'checklist';
+  if (view !== 'marketing' && !productAccess() && marketingAccess()) return 'marketing';
+  return view;
+}
+
 function readRoute() {
   const query = new URLSearchParams(location.search);
   const view = query.get('view');
-  return { view: ['qa', 'checklist'].includes(view) ? view : defaultView(), id: query.get('product') };
+  const requested = ['qa', 'checklist', 'marketing'].includes(view) ? view : defaultView();
+  const allowed = allowedView(requested);
+  return { view: allowed, id: allowed === 'marketing' || requested !== allowed ? null : query.get('product') };
 }
 
 function relativeUrl(url) {
@@ -287,12 +303,13 @@ function pageUrl(view, id = null) {
 }
 
 function queueContainer(view) {
+  if (view === 'marketing') return null;
   return select(view === 'qa' ? '#qa-view .queue-scroll' : '#checklist-view .queue-scroll');
 }
 
 function rememberQueuePosition() {
   if (!showingProduct && !showingReview) {
-    queuePositions.set(activeView, { page: window.scrollY, table: queueContainer(activeView).scrollTop });
+    queuePositions.set(activeView, { page: window.scrollY, table: queueContainer(activeView)?.scrollTop ?? 0 });
   }
 }
 
@@ -305,11 +322,12 @@ function writeRoute(view, id = null, replace = false) {
 }
 
 function showQueue(view, { focusId, restore = false } = {}) {
+  view = allowedView(view);
   showView(view);
   const position = restore ? queuePositions.get(view) : null;
   window.scrollTo(0, position?.page ?? 0);
-  if (position) queueContainer(view).scrollTop = position.table;
-  if (focusId) {
+  if (position && queueContainer(view)) queueContainer(view).scrollTop = position.table;
+  if (focusId && view !== 'marketing') {
     const rows = view === 'qa' ? qaRows : uploadRows;
     const selected = [...rows.querySelectorAll('.product-name-link')].find(link => link.dataset.id === focusId);
     (selected ?? (view === 'qa' ? qaSearch : uploadSearch)).focus({ preventScroll: true });
@@ -343,6 +361,11 @@ function openProduct(id, focusName = false, write = true) {
 
 function restoreRoute(focusId = null) {
   const { view, id } = readRoute();
+  if (view === 'marketing') {
+    writeRoute(view, null, true);
+    showQueue(view, { restore: true });
+    return;
+  }
   if (id && (!sharedWorkspace() || workspaceReady)) {
     const product = state.products.find(item => item.id === id);
     if (product) {
@@ -587,10 +610,16 @@ function renderActiveProduct({ preserveName = false } = {}) {
 }
 
 function showView(view, productDetail = false) {
+  view = allowedView(view);
+  const previousView = activeView;
   activeView = view;
-  const productAccess = !accountMode || !workspaceViewer || workspaceViewer.role === 'admin' || (workspaceViewer.roles ?? [workspaceViewer.role]).includes('product-manager');
-  const canView = teamGate.hidden && productAccess;
-  select('#marketing-home').hidden = productAccess || !teamGate.hidden;
+  const canView = teamGate.hidden && (!accountMode || productAccess());
+  const marketingVisible = teamGate.hidden && view === 'marketing' && marketingAccess();
+  select('#marketing-view').hidden = !marketingVisible;
+  select('.layout').classList.toggle('marketing-page', marketingVisible);
+  select('.sidebar').hidden = marketingVisible || (accountMode && !productAccess());
+  if (accountMode) newButton.hidden = marketingVisible || !productAccess();
+  if (marketingVisible && (previousView !== view || !marketingWorkspace?.loaded())) marketingWorkspace?.load();
   showingProduct = canView && view === 'checklist' && productDetail && Boolean(currentProduct());
   showingReview = canView && view === 'qa' && productDetail && Boolean(reviewing);
   select('#checklist-view').hidden = !canView || view !== 'checklist' || showingProduct;
@@ -604,9 +633,9 @@ function showView(view, productDetail = false) {
   }
   if (showingReview) reviewClose.href = pageUrl('qa');
   renderProductList();
-  if (!showingProduct && !showingReview) {
+  if (!showingProduct && !showingReview && canView) {
     if (view === 'qa') renderQA();
-    else renderUploadTable();
+    else if (view === 'checklist') renderUploadTable();
   }
 }
 
@@ -843,7 +872,8 @@ function replaceProducts(products, activeId = state.activeId) {
     showQueue(activeView, { restore: true });
   } else if (!showingProduct && !showingReview) {
     if (activeView === 'qa') renderQA();
-    else renderUploadTable();
+    else if (activeView === 'checklist') renderUploadTable();
+    else if (activeView === 'marketing') marketingWorkspace?.render();
   }
 }
 
@@ -1004,6 +1034,7 @@ async function commit(action, activeId, path = '/api/workspace', method = 'PATCH
 
 for (const button of viewButtons) {
   button.addEventListener('click', () => {
+    if (button.hidden) return;
     rememberQueuePosition();
     writeRoute(button.dataset.view);
     showQueue(button.dataset.view, { restore: true });
@@ -1555,16 +1586,18 @@ function addAccountLabels(accounts = []) {
 function setAccountPermissions(viewer) {
   const admin = viewer?.role === 'admin';
   const assigned = viewer?.roles ?? [viewer?.role];
-  const productAccess = admin || assigned.includes('product-manager');
-  const marketingAccess = admin || assigned.includes('marketing');
-  select('#open-marketing').hidden = !marketingAccess;
-  select('.view-switch').hidden = !productAccess;
-  select('.sidebar').hidden = !productAccess;
-  select('.layout').classList.toggle('marketing-only', !productAccess);
-  newButton.hidden = !productAccess;
-  csvImportButton.hidden = csvExportButton.hidden = !productAccess;
-  if (!productAccess) showView('checklist');
-  if (!marketingAccess) select('#marketing-dialog')?.close();
+  const hasProducts = productAccess(viewer);
+  const hasMarketing = marketingAccess(viewer);
+  for (const button of viewButtons) button.hidden = button.dataset.view === 'marketing' ? !hasMarketing : !hasProducts;
+  select('.view-switch').hidden = !hasProducts && !hasMarketing;
+  csvImportButton.hidden = csvExportButton.hidden = !hasProducts;
+  if (!hasMarketing) marketingWorkspace?.clear();
+  if (workspaceReady && allowedView(activeView) !== activeView) {
+    const next = allowedView(activeView);
+    writeRoute(next, null, true);
+    showView(next);
+  }
+  newButton.hidden = !hasProducts || activeView === 'marketing';
   select('#member-actions').hidden = !viewer;
   select('#account-menu-name').textContent = viewer ? viewer.name + ' · ' + assigned.map(role => ({ admin: 'Administrator', 'product-manager': 'Product Manager', marketing: 'Social Media / Paid Ads' })[role]).filter(Boolean).join(', ') : '';
   showMemberAvatar(viewer);
@@ -1609,8 +1642,8 @@ if (accountMode) {
     onImport: () => refreshWorkspace(),
     onSession(viewer) {
       setViewer(viewer);
+      marketingWorkspace = connectMarketing({ viewer: () => workspaceViewer, products: () => state.products });
       setAccountPermissions(viewer);
-      connectMarketing({ viewer: () => workspaceViewer, products: () => state.products });
       showView(readRoute().view);
       refreshButton.hidden = false;
       refreshWorkspace();
@@ -1638,7 +1671,7 @@ if (accountMode) {
             throw new Error('This product is no longer available in the workspace.');
           }
         },
-        openProduct: id => openProduct(id, true)
+        openProduct: id => { if (productAccess()) openProduct(id, true); }
       });
     }
   });

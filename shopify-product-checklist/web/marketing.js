@@ -5,18 +5,24 @@ function el(tag, text, cls) { const node=document.createElement(tag); if(text!=n
 function button(text,action){const b=el('button',text,'button');b.type='button';b.addEventListener('click',action);return b;}
 async function api(body){const response=await fetch('/api/workspace/marketing',{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});const data=await response.json();if(!response.ok)throw Error(data.error||'Marketing request failed.');return data;}
 export function connectMarketing({viewer,products}){
-  if(document.querySelector('#marketing-dialog'))return;
-  const dialog=el('dialog');dialog.id='marketing-dialog';dialog.setAttribute('aria-label','Marketing and paid ads');
-  const heading=el('h2','Marketing & Paid Ads'); const toolbar=el('div',null,'marketing-toolbar');const tabs=el('div',null,'marketing-tabs');
+  const workspace=document.querySelector('#marketing-workspace');
+  const toolbar=el('div',null,'marketing-toolbar');const tabs=el('nav',null,'marketing-tabs');tabs.setAttribute('aria-label','Marketing sections');
   const status=el('p');status.setAttribute('role','status');const body=el('div');const editor=el('div');editor.hidden=true;
-  let records=[],view='Overview',month=new Date(),store='',search='';
+  let records=[],view='Overview',month=new Date(),store='',search='',loaded=false,loading=null,generation=0;
   const storeFilter=el('select',null,'field-control');storeFilter.setAttribute('aria-label','Filter store');for(const x of ['',...stores])storeFilter.add(new Option(x||'All stores',x));storeFilter.onchange=()=>{store=storeFilter.value;render()};
   const searchInput=el('input',null,'field-control');searchInput.placeholder='Search marketing items';searchInput.setAttribute('aria-label','Search marketing items');searchInput.oninput=()=>{search=searchInput.value.toLowerCase();render()};
-  toolbar.append(button('New item',()=>edit({})),button('Refresh',load),storeFilter,searchInput,button('Close',()=>dialog.close()));
+  toolbar.append(button('New item',()=>edit({})),button('Refresh',load),storeFilter,searchInput);
   for(const tab of ['Overview','Content Calendar','Marketing Board','Product Marketing Board','Paid Ads Campaigns','Creative Assets','Performance Reports'])tabs.append(button(tab,()=>{view=tab;editor.hidden=true;render()}));
-  dialog.append(heading,toolbar,tabs,status,editor,body);document.body.append(dialog);
-  const open=()=>{if(!dialog.open)dialog.showModal();load()};document.querySelector('#open-marketing').addEventListener('click',open);document.querySelector('#marketing-home-open').addEventListener('click',open);
-  async function load(){try{status.textContent='Loading marketing records…';records=(await api()).records;status.textContent='';render()}catch(e){status.textContent=e.message}}
+  const controls=el('div',null,'card marketing-controls');controls.append(tabs,toolbar);
+  editor.className='card marketing-editor';body.className='marketing-body';
+  workspace.replaceChildren(controls,status,editor,body);
+  async function load(){
+    if(loading)return loading;
+    const current=++generation;
+    loading=(async()=>{try{status.textContent='Loading marketing records…';const result=await api();if(current!==generation)return;records=result.records;loaded=true;status.textContent='';render()}catch(e){if(current===generation)status.textContent=e.message}finally{if(current===generation)loading=null}})();
+    return loading;
+  }
+  function clear(){generation++;loading=null;loaded=false;records=[];editor.hidden=true;editor.replaceChildren();body.replaceChildren();status.textContent='';}
   function card(record){const node=el('div',null,'marketing-card');node.append(el('strong',record.title),el('p',[record.store,record.platform,record.status].filter(Boolean).join(' · ')));if(record.scheduled)node.append(el('p',record.scheduled.replace('T',' ')+' '+record.timezone));node.append(button('Edit',()=>edit(record)));return node}
   function render(){body.replaceChildren();for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.textContent===view));const items=records.filter(r=>(!store||r.store===store)&&(!search||JSON.stringify(r).toLowerCase().includes(search)));
     if(view==='Overview'||view==='Performance Reports'){const paid=items.filter(r=>r.type==='Paid campaign');const sum=k=>paid.reduce((n,r)=>n+Number(r[k]||0),0);const spend=sum('spend'),revenue=sum('revenue'),conversions=sum('conversions'),impressions=sum('impressions');const stats=view==='Overview'?[['Scheduled posts',items.filter(r=>r.type==='Post'&&r.status==='Scheduled').length],['Paid campaigns',paid.length],['Awaiting approval',items.filter(r=>r.status==='For Review').length],['Overdue items',items.filter(r=>{if(!r.scheduled||r.status==='Published')return false;try{const parts=new Intl.DateTimeFormat('sv-SE',{timeZone:r.timezone||'UTC',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).replace(' ','T');return r.scheduled<parts}catch{return false}}).length]]:[['Spend (AUD)',spend.toFixed(2)],['Revenue (AUD)',revenue.toFixed(2)],['ROAS',spend?(revenue/spend).toFixed(2)+'×':'—'],['CPA (AUD)',conversions?(spend/conversions).toFixed(2):'—'],['CTR',impressions?(sum('clicks')/impressions*100).toFixed(2)+'%':'—']];const grid=el('div',null,'marketing-grid');for(const [label,value] of stats){const n=el('div',null,'marketing-card');n.append(el('p',label),el('h2',String(value)));grid.append(n)}body.append(grid,el('p','Campaign metrics are entered manually; no external ad account is connected.'));return}
@@ -28,4 +34,5 @@ export function connectMarketing({viewer,products}){
     field('title','Title').required=true;field('type','Type',types);field('status','Status',stages);field('store','Store',['',...stores]);field('platform','Platform',['','Facebook','Instagram','TikTok','YouTube','Meta Ads','Google Ads','Email','Website']);field('scheduled','Scheduled date & time',null,'datetime-local');field('timezone','Timezone');field('productId','Linked product',[['','None'],...products().map(p=>[p.id,p.name+' · '+p.sku+' · '+p.qaStatus])]);field('assignee','Assigned to');field('priority','Priority',['','Low','Medium','High','Urgent']);field('caption','Caption',null,'textarea');field('asset','Creative asset HTTPS link',null,'url');field('publishedUrl','Published post / campaign link',null,'url');field('objective','Campaign objective');field('audience','Audience / geographic targeting');field('startDate','Campaign start',null,'date');field('endDate','Campaign end',null,'date');for(const [key,label] of [['budget','Budget AUD'],['spend','Spend AUD'],['revenue','Revenue AUD'],['conversions','Conversions'],['clicks','Clicks'],['impressions','Impressions']]){const i=field(key,label,null,'number');i.min='0';i.step='any'}field('notes','Notes / comments',null,'textarea');const save=el('button','Save item','button button-primary');save.type='submit';form.append(save,button('Cancel',()=>editor.hidden=true));if(record.id&&viewer()?.role==='admin')form.append(button('Delete',async()=>{if(!confirm('Delete this marketing item?'))return;try{await api({id:record.id,action:'delete'});editor.hidden=true;await load()}catch(e){status.textContent=e.message}}));
     form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await api({...Object.fromEntries(new FormData(form)),id:record.id,updatedAt:record.updatedAt});editor.hidden=true;await load()}catch(e){status.textContent=e.message}finally{save.disabled=false}};editor.append(el('h3',record.id?'Edit marketing item':'New marketing item'),form);editor.scrollIntoView({block:'nearest'});
   }
+  return {load,render,clear,loaded:()=>loaded};
 }

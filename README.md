@@ -53,7 +53,7 @@ Accounts can have multiple roles, including Social Media Manager / Paid Ads Spec
 
 ### Marketing & Paid Ads
 
-Open the Marketing & Paid Ads workspace to use the content calendar, marketing and product promotion boards, paid campaign tracker, creative asset links and manually entered performance reports. The workspace stores shared records in D1. Content approval is controlled by administrators. Scheduling is for internal planning; it does not automatically publish content or launch ads. Creative assets are stored as HTTPS links, not uploaded files. Board items are moved using their status field. External ad account integrations are not included.
+Select the **Marketing & Paid Ads** tab beside Checklist and QA review to open the full-page workspace and use the content calendar, marketing and product promotion boards, paid campaign tracker, creative asset links and manually entered performance reports. The workspace stores shared records in D1. Content approval is controlled by administrators. Scheduling is for internal planning; it does not automatically publish content or launch ads. Creative assets are stored as HTTPS links, not uploaded files. Board items are moved using their status field. External ad account integrations are not included.
 
 QA assignment is a workflow responsibility, not a separate account role. Profile position is distinct from account permissions.
 
