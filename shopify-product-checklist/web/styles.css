@@ -476,13 +476,6 @@ textarea { font: inherit; }
   cursor: pointer;
 }
 .account-menu summary::-webkit-details-marker { display: none; }
-.account-menu summary::before {
-  content: "";
-  flex: 0 0 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #24835a;
-}
 .account-menu summary::after {
   content: "";
   flex: 0 0 6px;
@@ -1125,4 +1118,76 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
   .button, .view-switch button, .qa-filters button, .product-table tr, .reason-tags label span, .item-box {
     transition: background-color var(--motion) ease-out, border-color var(--motion) ease-out, color var(--motion) ease-out;
   }
+}
+
+.member-avatar {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--mist);
+  color: var(--green);
+  font-size: .625rem;
+  font-weight: 700;
+}
+.member-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.account-menu summary { padding-block: 6px; }
+.profile-avatar { width: 56px; height: 56px; font-size: 1rem; }
+#profile-dialog, #directory-dialog { width: min(680px, calc(100% - 32px)); }
+#profile-dialog .profile-email { margin: 5px 0 14px; font-size: .8125rem; }
+.profile-email span { font-weight: 650; overflow-wrap: anywhere; }
+.profile-fields, .profile-schedule-fields, .profile-workdays { min-width: 0; margin: 0; padding: 0; border: 0; }
+.profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.profile-fields .field-control { display: block; margin-top: 5px; }
+.profile-fields textarea { resize: vertical; min-height: 80px; }
+.profile-photo-row, .profile-summary { display: flex; align-items: center; gap: 14px; }
+.profile-photo-row { margin-bottom: 14px; }
+.profile-photo-controls { min-width: 0; flex: 1; }
+#profile-photo { font-size: .8125rem; }
+#profile-dialog .profile-hint { margin: 6px 0 8px; font-size: .75rem; }
+.profile-schedule-fields { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.profile-schedule-fields > legend { font-size: .875rem; font-weight: 700; padding-right: 8px; }
+.profile-zone-field, .profile-workdays { margin-bottom: 10px; }
+#profile-shift-days { display: flex; flex-wrap: wrap; gap: 6px; }
+#profile-shift-days label { position: relative; cursor: pointer; }
+#profile-shift-days input { position: absolute; opacity: 0; }
+#profile-shift-days span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 33px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: .8125rem;
+}
+#profile-shift-days input:checked + span { background: var(--mist); border-color: #9dbda9; color: var(--green); font-weight: 650; }
+#profile-shift-days input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+#profile-status:empty, #directory-status:empty { display: none; }
+#profile-status { margin: 8px 0; font-size: .875rem; }
+#profile-dialog .dialog-actions { margin-top: 12px; }
+.profile-directory { display: grid; gap: 10px; list-style: none; padding: 0; margin: 14px 0; }
+.profile-directory-card { padding: 12px; border: 1px solid var(--line); background: var(--surface); border-radius: 9px; }
+.profile-directory-card h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.profile-directory-card p { margin: 4px 0 0; font-size: .875rem; }
+.profile-directory-card .profile-bio, .profile-directory-card .profile-schedule { margin-top: 9px; white-space: pre-wrap; }
+.profile-schedule { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 480px) {
+  .profile-grid { grid-template-columns: 1fr; gap: 0; }
+  .profile-photo-row, .profile-summary { gap: 10px; }
+  .profile-avatar { width: 44px; height: 44px; }
 }

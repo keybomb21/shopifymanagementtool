@@ -73,8 +73,13 @@
                 <span id="notification-unread" aria-hidden="true" hidden></span>
               </button>
               <details class="account-menu" id="account-menu">
-                <summary class="button"><span id="account-menu-name"></span></summary>
+                <summary class="button">
+                  <span class="member-avatar" id="account-avatar" aria-hidden="true"><span></span><img alt="" hidden></span>
+                  <span id="account-menu-name"></span>
+                </summary>
                 <div class="account-menu-panel">
+                  <button type="button" id="open-profile" aria-haspopup="dialog" aria-controls="profile-dialog" hidden>My profile</button>
+                  <button type="button" id="open-directory" aria-haspopup="dialog" aria-controls="directory-dialog" hidden>Team directory</button>
                   <button type="button" id="open-csv-import" hidden>Import CSV</button>
                   <button type="button" id="export-qa-csv" hidden>Export QA CSV</button>
                   <button type="button" id="open-changelog" aria-haspopup="dialog" aria-controls="changelog-dialog" hidden>Changelog</button>
@@ -426,6 +431,69 @@
         <button class="danger" value="delete">Delete checklist</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="profile-dialog" aria-labelledby="profile-heading">
+    <h2 id="profile-heading">My profile</h2>
+    <p class="profile-email">Sign-in email <span id="profile-email"></span></p>
+    <form id="profile-form">
+      <fieldset class="profile-fields" id="profile-fields" disabled>
+        <div class="profile-photo-row">
+          <span class="member-avatar profile-avatar" id="profile-picture" aria-hidden="true"><span></span><img alt="" hidden></span>
+          <div class="profile-photo-controls">
+            <label class="field-label" for="profile-photo">Profile photo</label>
+            <input class="field-control" id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp"
+              aria-describedby="profile-photo-hint">
+            <p id="profile-photo-hint" class="profile-hint">Choose a JPG, PNG or WebP image under 8 MB.</p>
+            <button class="button" id="profile-remove-photo" type="button" hidden>Remove photo</button>
+          </div>
+        </div>
+        <div class="profile-grid">
+          <label class="field-label">Name
+            <input class="field-control" name="name" type="text" maxlength="80" required autocomplete="name">
+          </label>
+          <label class="field-label">Position
+            <input class="field-control" name="position" type="text" maxlength="80" autocomplete="organization-title">
+          </label>
+        </div>
+        <label class="field-label">About me
+          <textarea class="field-control" name="bio" rows="3" maxlength="500"></textarea>
+        </label>
+        <fieldset class="profile-schedule-fields">
+          <legend>Shift schedule</legend>
+          <div class="profile-zone-field">
+            <label class="field-label" for="profile-timezone">Work timezone</label>
+            <select class="field-control status-select" id="profile-timezone" name="timezone"><option value="">Choose a timezone</option></select>
+          </div>
+          <fieldset class="profile-workdays">
+            <legend class="field-label">Working days</legend>
+            <div id="profile-shift-days"></div>
+          </fieldset>
+          <div class="profile-grid">
+            <label class="field-label">Shift starts
+              <input class="field-control" name="shiftStart" type="time">
+            </label>
+            <label class="field-label">Shift ends
+              <input class="field-control" name="shiftEnd" type="time">
+            </label>
+          </div>
+          <p class="profile-hint">Use the same hours for the selected days in your work timezone. An earlier end time means the shift ends the next day.</p>
+        </fieldset>
+      </fieldset>
+      <p class="dialog-error" id="profile-error" role="alert" hidden></p>
+      <p class="share-feedback" id="profile-status" role="status"></p>
+      <div class="dialog-actions">
+        <button type="button" id="profile-close" autofocus>Close</button>
+        <button class="button button-primary" id="profile-save" type="submit" disabled>Save profile</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="directory-dialog" aria-labelledby="directory-heading">
+    <h2 id="directory-heading">Team directory</h2>
+    <p id="directory-status" role="status"></p>
+    <ul id="directory-list" class="profile-directory" aria-label="Active team members"></ul>
+    <div class="dialog-actions"><button type="button" id="directory-close" autofocus>Close</button></div>
   </dialog>
 
   <dialog id="changelog-dialog" aria-labelledby="changelog-heading">

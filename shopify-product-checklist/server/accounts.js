@@ -1,3 +1,4 @@
+import { ensureProfileStorage, memberName } from './profiles.js';
 import { ProductError } from './products.js';
 import { hashToken } from './qa-team.js';
 
@@ -16,12 +17,6 @@ function emailAddress(input) {
   const email = typeof input === 'string' ? input.trim().toLowerCase() : '';
   if (email.length > 254 || !emailPattern.test(email)) throw new ProductError('Enter a valid email address.');
   return email;
-}
-
-function memberName(input) {
-  const name = typeof input === 'string' ? input.trim() : '';
-  if (!name || name.length > 80) throw new ProductError('Enter a name between 1 and 80 characters.');
-  return name;
 }
 
 function password(input, registration = false) {
@@ -90,8 +85,11 @@ async function requestSessionKey(request) {
 export async function accountViewer(request, db) {
   const key = await requestSessionKey(request);
   if (!key) return null;
-  return (await db.prepare(`SELECT a.id, a.email, a.name, a.role FROM shelfrelay_sessions s
+  await ensureProfileStorage(db);
+  return (await db.prepare(`SELECT a.id, a.email, a.name, a.role, p.original_name AS originalName,
+    p.avatar_version AS avatarVersion FROM shelfrelay_sessions s
     JOIN shelfrelay_accounts a ON a.id = s.account_id
+    LEFT JOIN shelfrelay_profiles p ON p.account_id = a.id
     WHERE s.token_hash = ? AND s.expires_at > ? AND a.active = 1`).bind(key, Date.now()).first()) ?? null;
 }
 
@@ -102,7 +100,9 @@ export function requireAccount(viewer, admin = false) {
 }
 
 export async function accountLabels(db) {
-  const rows = await db.prepare('SELECT id, name, active, role FROM shelfrelay_accounts ORDER BY name, id').all();
+  await ensureProfileStorage(db);
+  const rows = await db.prepare(`SELECT a.id, a.name, a.active, a.role, p.original_name AS originalName FROM shelfrelay_accounts a
+    LEFT JOIN shelfrelay_profiles p ON p.account_id = a.id ORDER BY a.name, a.id`).all();
   return rows.results;
 }
 

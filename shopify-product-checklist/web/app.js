@@ -2,6 +2,7 @@ import { allSections, changeProduct, checklistProgress, isProductUploader, newPr
   qaHistoryLabel, qaLabels, reworkReasons, shopifyLabels, storeLabels, teamLabels, templates } from './products.js';
 import { exportQaCsv, readProductCsv } from './csv.js';
 import { connectChangelog } from './changelog.js';
+import { connectProfiles, showMemberAvatar } from './profiles.js';
 import { openNotifications } from './notifications.js';
 import { openAccountWorkspace } from './accounts.js';
 
@@ -867,8 +868,8 @@ async function refreshWorkspace({ quiet = false } = {}) {
   try {
     const { products, viewer, roster: members, members: accounts } = await workspaceRequest(workspaceToken);
     if (sequence !== refreshSequence) return;
+    const labelsChanged = accountMode && addAccountLabels(accounts);
     if (accountMode) {
-      addAccountLabels(accounts);
       for (const field of [assignQaSelect, reviewAssignee]) {
         const selected = field.value;
         field.replaceChildren(new Option('Unassigned', ''), ...accounts.map(member => {
@@ -882,7 +883,7 @@ async function refreshWorkspace({ quiet = false } = {}) {
       csvExportButton.disabled = false;
     }
     const firstLoad = !workspaceReady;
-    const changed = firstLoad || workspaceViewer?.id !== viewer?.id ||
+    const changed = firstLoad || labelsChanged || workspaceViewer?.id !== viewer?.id ||
       JSON.stringify(state.products) !== JSON.stringify(products);
     workspaceReady = true;
     setViewer(viewer);
@@ -1463,20 +1464,26 @@ setInterval(() => {
 }, 20000);
 
 function addAccountLabels(accounts = []) {
+  const fields = [uploaderSelect, checkedBySelect, select('#qa-uploaders'), select('#upload-filter-uploader')];
+  let changed = false;
   for (const { id, name } of accounts) {
-    if (Object.hasOwn(teamLabels, id)) continue;
+    if (teamLabels[id] === name) continue;
+    changed = true;
     teamLabels[id] = name;
-    uploaderSelect.add(new Option(name, id));
-    checkedBySelect.add(new Option(name, id));
-    select('#qa-uploaders').append(new Option(name, id));
-    select('#upload-filter-uploader').add(new Option(name, id));
+    for (const field of fields) {
+      const option = [...field.querySelectorAll('option')].find(item => item.value === id);
+      if (option) option.textContent = name;
+      else field.append(new Option(name, id));
+    }
   }
+  return changed;
 }
 
 function setAccountPermissions(viewer) {
   const admin = viewer?.role === 'admin';
   select('#member-actions').hidden = !viewer;
   select('#account-menu-name').textContent = viewer ? viewer.name + ' · ' + (admin ? 'Admin' : 'Product Manager') : '';
+  showMemberAvatar(viewer);
   deleteButton.hidden = !admin;
   uploaderSelect.disabled = !admin;
   checkedBySelect.disabled = true;
@@ -1522,6 +1529,15 @@ if (accountMode) {
       showView(readRoute().view);
       refreshButton.hidden = false;
       refreshWorkspace();
+      connectProfiles({
+        request: (path, method, body) => workspaceRequest(workspaceToken, method, body, path),
+        onSave(profile) {
+          const { id, name, role, avatarVersion, originalName } = profile;
+          setViewer({ ...workspaceViewer, id, name, role, avatarVersion, originalName });
+          setAccountPermissions(workspaceViewer);
+          refreshWorkspace({ quiet: true });
+        }
+      });
       const changelog = connectChangelog({
         request: (method, body, query = '') =>
           workspaceRequest(workspaceToken, method, body, '/api/workspace/changelog' + query)

@@ -1,6 +1,7 @@
 import { accountLabels, accountRoute, accountViewer, requireAccount } from '../shopify-product-checklist/server/accounts.js';
 import { changelogRoute } from '../shopify-product-checklist/server/changelog.js';
 import { notificationRoute } from '../shopify-product-checklist/server/notifications.js';
+import { profileRoute } from '../shopify-product-checklist/server/profiles.js';
 import { ProductError } from '../shopify-product-checklist/server/products.js';
 import { json, readBody, shelfRelayProducts } from '../shopify-product-checklist/server/worker.js';
 
@@ -33,6 +34,11 @@ export default {
         }
         const members = await accountLabels(env.DB);
         return json(await shelfRelayProducts(request, env.DB, viewer, members));
+      }
+      if (['/api/account/profile', '/api/account/profiles', '/api/account/profile/avatar'].includes(url.pathname)) {
+        const viewer = requireAccount(await accountViewer(request, env.DB));
+        const result = await profileRoute(request, env.DB, viewer, readBody);
+        return result instanceof Response ? result : json(result);
       }
       const { body, status, cookie } = await accountRoute(request, env, url.pathname, readBody);
       return json(body, status, cookie);

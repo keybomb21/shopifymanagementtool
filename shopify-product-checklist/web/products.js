@@ -114,7 +114,7 @@ export function isProductUploader(product, viewer, labels) {
   if (!viewer) return false;
   if (product.uploader === viewer.id) return true;
   if (!legacyName) return false;
-  const viewerName = (labels[viewer.id] ?? viewer.name)?.trim().toLowerCase();
+  const viewerName = (viewer.originalName ?? labels[viewer.id] ?? viewer.name)?.trim().toLowerCase();
   if (viewerName === legacyName.toLowerCase()) return true;
   return product.uploader === 'mikey' && viewer.role === 'admin' && viewerName?.split(/\s+/)[0] === 'michael';
 }
