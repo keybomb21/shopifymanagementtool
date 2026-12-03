@@ -839,19 +839,32 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 }
 
 .notification-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 39px;
+  padding: 0;
 }
+.notification-toggle svg { width: 20px; height: 20px; }
 #notification-unread {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: grid;
+  place-items: center;
   min-width: 21px;
-  padding: 3px 5px;
+  min-height: 21px;
+  padding-inline: 4px;
+  border: 2px solid var(--paper);
   border-radius: 999px;
-  background: #1f624a;
+  background: #d81920;
   color: #fff;
-  text-align: center;
-  font-size: .75rem;
-  line-height: 1.2;
+  font-size: .6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
 }
 #notification-dialog { width: min(560px, calc(100% - 32px)); }
 .notification-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
