@@ -112,8 +112,8 @@ async function updateWorkspace(db, key, action, viewer, labels = teamLabels, mem
       .bind(key, action.id).first();
     if (!row) throw new ProductError('This product is no longer in the workspace.', 404);
     const previous = normaliseProduct(JSON.parse(row.product), labels);
-    if (action.type === 'resubmit' && viewer?.role !== 'admin' && !isProductUploader(previous, viewer, labels)) {
-      throw new ProductError('The uploader or an admin can resubmit this product.', 403);
+    if (['resubmit', 'qa-response-draft'].includes(action.type) && viewer?.role !== 'admin' && !isProductUploader(previous, viewer, labels)) {
+      throw new ProductError('The uploader or an admin can update its resubmission.', 403);
     }
     const product = changeProduct(previous, action, labels);
     const update = db.prepare(`UPDATE qa_products SET product = ?, revision = revision + 1
@@ -315,9 +315,12 @@ export async function shelfRelayProducts(request, db, viewer, members) {
       action.actor = viewer.id;
       action.at = Date.now();
     }
-    if (action.type === 'review') {
+    if (['review', 'qa-draft', 'qa-response-draft'].includes(action.type)) {
       action.authoredBy = viewer.id;
       action.at = Date.now();
+    }
+    if (action.type === 'review') {
+      action.enforceReview = true;
       action.reviewer = viewer.id;
       action.qaCheckedBy = viewer.id;
     }

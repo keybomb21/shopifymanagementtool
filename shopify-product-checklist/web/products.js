@@ -81,7 +81,32 @@ export const storeLabels = {
   'jardin-de-chloe': 'Jardin de Chloe',
   'overstock-furnitures': 'Overstock Furnitures'
 };
+export const reworkReasons = {
+  'dimensions': 'Dimensions / units',
+  'seating': 'Seating / capacity',
+  'sku': 'SKU or handle',
+  'copy': 'Copy & formatting',
+  'media': 'Media / listing link'
+};
 export const noteLimit = 2000;
+
+function normaliseReasons(values) {
+  return Array.isArray(values) ? [...new Set(values.filter(value => Object.hasOwn(reworkReasons, value)))] : [];
+}
+
+export function qaHistoryLabel(entry) {
+  if (entry.type === 'notes') return 'Notes saved';
+  if (entry.type === 'resubmit') return 'Resubmitted for QA';
+  return qaLabels[entry.status];
+}
+
+function qaLog(action, type, status, comment, reasons) {
+  return {
+    type, status, comment, reasons,
+    actor: action.authoredBy ?? action.actor ?? action.reviewer ?? '',
+    at: action.at ?? Date.now()
+  };
+}
 export const skuLimit = 1024;
 
 export function isProductUploader(product, viewer, labels) {
@@ -110,18 +135,20 @@ export function normaliseProduct(product, labels = teamLabels) {
   const qaRevision = Number.isSafeInteger(product.qaRevision) && product.qaRevision >= 0 ? product.qaRevision : 0;
   const person = value => Object.hasOwn(labels, value) ? value : '';
   const history = Array.isArray(product.qaHistory) ? product.qaHistory
-    .filter(entry => entry && (entry.type === 'resubmit' || Object.hasOwn(qaLabels, entry.status)))
+    .filter(entry => entry && (['resubmit', 'notes'].includes(entry.type) || Object.hasOwn(qaLabels, entry.status)))
     .map(entry => ({
-      type: entry.type === 'resubmit' ? 'resubmit' : 'review',
+      type: ['resubmit', 'notes'].includes(entry.type) ? entry.type : 'review',
       status: entry.type === 'resubmit' ? 'pending' : entry.status,
       actor: person(entry.actor),
       at: Number.isSafeInteger(entry.at) && entry.at > 0 && entry.at <= 8.64e15 ? entry.at : 0,
-      comment: typeof entry.comment === 'string' ? entry.comment.slice(0, noteLimit) : ''
+      comment: typeof entry.comment === 'string' ? entry.comment.slice(0, noteLimit) : '',
+      reasons: normaliseReasons(entry.reasons)
     })) : [];
   const status = Object.hasOwn(qaLabels, product.qaStatus) ? product.qaStatus : 'pending';
   const comment = typeof product.qaComment === 'string' ? product.qaComment.slice(0, noteLimit) : '';
+  const reasons = normaliseReasons(product.qaReasons);
   if (!history.length && (status !== 'pending' || (!Array.isArray(product.qaHistory) && qaRevision))) {
-    history.push({ type: 'review', status, actor: person(product.qaReviewer || product.qaCheckedBy), at: 0, comment });
+    history.push({ type: 'review', status, actor: person(product.qaReviewer || product.qaCheckedBy), at: 0, comment, reasons });
   }
 
   return {
@@ -143,6 +170,10 @@ export function normaliseProduct(product, labels = teamLabels) {
     qaCheckedBy: Object.hasOwn(labels, product.qaCheckedBy) ? product.qaCheckedBy : '',
     qaStatus: status,
     qaComment: comment,
+    qaReasons: reasons,
+    qaDraft: typeof product.qaDraft?.comment === 'string' ?
+      { comment: product.qaDraft.comment.slice(0, noteLimit), reasons: normaliseReasons(product.qaDraft.reasons) } : null,
+    qaResponseDraft: typeof product.qaResponseDraft === 'string' ? product.qaResponseDraft.slice(0, noteLimit) : '',
     qaReviewer: Object.hasOwn(labels, product.qaReviewer) ? product.qaReviewer : '',
     qaRevision
   };
@@ -190,7 +221,25 @@ export function changeProduct(product, action, labels = teamLabels) {
     case 'assign-qa':
       if (action.value !== '' && !Object.hasOwn(labels, action.value)) break;
       return { ...product, qaAssignee: action.value };
-    case 'resubmit':
+    case 'qa-draft':
+    case 'qa-response-draft': {
+      if (typeof action.comment !== 'string' || action.comment.length > noteLimit) break;
+      if (action.revision !== product.qaRevision) {
+        throw new ProductError('The review changed while you were editing. Reopen it before saving.', 409);
+      }
+      if (action.type === 'qa-response-draft' && product.qaStatus !== 'rework') {
+        throw new ProductError('Resubmission notes are only available while the product is in rework.', 409);
+      }
+      const comment = action.comment.trim();
+      const reasons = action.type === 'qa-draft' ? normaliseReasons(action.reasons) : [];
+      const draft = action.type === 'qa-draft' ? { qaDraft: { comment, reasons } } : { qaResponseDraft: comment };
+      return {
+        ...product, ...draft, qaRevision: product.qaRevision + 1,
+        qaHistory: [...product.qaHistory, qaLog(action, 'notes', product.qaStatus, comment, reasons)]
+      };
+    }
+    case 'resubmit': {
+      if (action.comment !== undefined && (typeof action.comment !== 'string' || action.comment.length > noteLimit)) break;
       if (action.revision !== product.qaRevision || product.qaStatus !== 'rework') {
         throw new ProductError('This product review changed. Refresh the workspace and try again.', 409);
       }
@@ -202,8 +251,11 @@ export function changeProduct(product, action, labels = teamLabels) {
         qaCheckedBy: '',
         qaReviewer: '',
         qaRevision: product.qaRevision + 1,
-        qaHistory: [...product.qaHistory, { type: 'resubmit', status: 'pending', actor: action.actor ?? '', at: action.at ?? Date.now(), comment: '' }]
+        qaDraft: null,
+        qaResponseDraft: '',
+        qaHistory: [...product.qaHistory, qaLog(action, 'resubmit', 'pending', action.comment?.trim() ?? '', product.qaReasons)]
       };
+    }
     case 'check': {
       if (!itemIds.has(action.item) || typeof action.checked !== 'boolean') break;
       const checked = new Set(product.checked);
@@ -234,17 +286,26 @@ export function changeProduct(product, action, labels = teamLabels) {
       }
       const qaChecked = action.qaChecked === undefined ? product.qaChecked : normaliseChecks(action.qaChecked);
       const skipped = action.qaNotApplicable === undefined ? product.qaNotApplicable : normaliseChecks(action.qaNotApplicable);
+      const qaNotApplicable = skipped.filter(id => !qaChecked.includes(id));
+      const comment = action.comment.trim();
+      const reasons = action.reasons === undefined ? product.qaReasons : normaliseReasons(action.reasons);
+      if (action.enforceReview && action.status === 'rework' && !comment && !reasons.length) {
+        throw new ProductError('Select a rework reason or enter a note before sending this product back.');
+      }
+      if (action.enforceReview && action.status === 'approved' && product.qaStatus !== 'approved') {
+        const { missing } = checklistProgress({ ...product, qaChecked, qaNotApplicable }, true);
+        if (missing.length) throw new ProductError('Complete the remaining QA checklist items before approving.');
+      }
       return {
         ...product,
         qaChecked,
-        qaNotApplicable: skipped.filter(id => !qaChecked.includes(id)),
-        qaHistory: [...product.qaHistory, {
-          type: 'review', status: action.status, actor: action.authoredBy ?? action.reviewer ?? '',
-          at: action.at ?? Date.now(), comment: action.status === 'rework' ? action.comment.trim() : ''
-        }],
+        qaNotApplicable,
+        qaDraft: null,
+        qaHistory: [...product.qaHistory, qaLog(action, 'review', action.status, comment, reasons)],
         qaCheckedBy: action.qaCheckedBy ?? product.qaCheckedBy,
         qaStatus: action.status,
-        qaComment: action.status === 'rework' ? action.comment.trim() : product.qaComment,
+        qaComment: action.status === 'rework' ? comment : product.qaComment,
+        qaReasons: action.status === 'rework' ? reasons : product.qaReasons,
         qaReviewer: action.status === 'pending'
           ? product.qaReviewer
           : Object.hasOwn(labels, action.reviewer) ? action.reviewer : '',

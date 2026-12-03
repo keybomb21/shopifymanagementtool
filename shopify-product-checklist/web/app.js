@@ -1,5 +1,5 @@
 import { allSections, changeProduct, checklistProgress, isProductUploader, newProduct, normaliseProduct, noteLimit,
-  qaLabels, shopifyLabels, storeLabels, teamLabels, templates } from './products.js';
+  qaHistoryLabel, qaLabels, reworkReasons, shopifyLabels, storeLabels, teamLabels, templates } from './products.js';
 import { exportQaCsv, readProductCsv } from './csv.js';
 import { connectChangelog } from './changelog.js';
 import { openNotifications } from './notifications.js';
@@ -22,8 +22,30 @@ const uploadQaSelection = select('#upload-qa-selection');
 const uploadQaAll = select('#upload-qa-all');
 const uploadQaOptions = select('#upload-qa-options');
 const allProductsButton = select('#all-products');
-const checklistHeading = select('#checklist-view-heading');
-const checklistOverviewTitle = checklistHeading.textContent;
+const workspaceSplit = select('#workspace-split');
+const productInspector = select('#product-inspector');
+const inspectorHeading = select('#inspector-product');
+const dockedInspector = window.matchMedia?.('(min-width: 1160px)');
+const responseDraft = select('#resubmit-draft');
+const responseNote = select('#resubmit-note');
+const inspectorFeedback = select('#inspector-feedback');
+const qaFilterUnchecked = select('#qa-unchecked-only');
+const reviewProgressTrack = select('#qa-progress-track');
+const reviewDraftButton = select('#review-draft');
+const reviewFeedback = select('#review-feedback');
+const reviewHeading = select('#review-product');
+const reviewFromProduct = select('#review-from-product');
+const reviewReasons = Object.entries(reworkReasons).map(([value, label]) => {
+  const pill = document.createElement('label');
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.value = value;
+  const text = document.createElement('span');
+  text.textContent = label;
+  pill.append(input, text);
+  select('#rework-reason-options').append(pill);
+  return input;
+});
 const infoButtonTemplate = select('#info-button-template');
 const uploadReworkDialog = select('#upload-rework-dialog');
 const nameInput = select('#product-name');
@@ -77,7 +99,6 @@ const descriptionPromptText = select('#description-prompt-text');
 const descriptionPromptFeedback = select('#description-prompt-feedback');
 const reviewIdentity = select('#review-identity');
 const reviewNote = select('#rework-note');
-const reviewNotes = select('#review-notes');
 const reviewSave = select('#review-save');
 const reviewClose = select('#review-close');
 const reviewError = select('#review-error');
@@ -108,6 +129,8 @@ let pendingDeleteId;
 let reviewing = null;
 let qaDraft = new Set();
 let qaSkipped = new Set();
+const reviewEdits = new Map();
+const responseEdits = new Map();
 let activeView = 'checklist';
 let showingProduct = false;
 let qaFilter = 'all';
@@ -119,7 +142,7 @@ let updateQueue = Promise.resolve();
 const sharedWorkspace = () => accountMode || Boolean(workspaceToken);
 let state = sharedWorkspace() ? { products: [], activeId: null } : loadPersonal();
 
-reviewNote.maxLength = noteLimit;
+reviewNote.maxLength = responseNote.maxLength = noteLimit;
 for (const [value, label] of Object.entries(qaLabels)) reviewStatus.add(new Option(label, value));
 uploaderSelect.add(new Option('Select uploader', ''));
 checkedBySelect.add(new Option('Select team member', ''));
@@ -201,7 +224,7 @@ function updateProductLink(button, product) {
   const progress = checklistProgress(product);
   button.querySelector('.product-link-progress').textContent = progress.checked + ' of ' + progress.applicable + ' checked';
   button.classList.toggle('done', progress.complete);
-  if (product.id === state.activeId) button.setAttribute('aria-current', 'true');
+  if ((showingProduct || reviewDialog.open) && product.id === state.activeId) button.setAttribute('aria-current', 'true');
   else button.removeAttribute('aria-current');
 }
 
@@ -222,12 +245,69 @@ function renderProductList() {
   }
 }
 
+function updateInspectorLayout() {
+  workspaceSplit.toggleAttribute('data-inspecting', productInspector.open || reviewDialog.open);
+}
+
+function presentInspector(dialog) {
+  if (!dialog.open) {
+    if (dockedInspector?.matches) dialog.show();
+    else dialog.showModal();
+  }
+  dialog.querySelector('.inspector-body').scrollTop = 0;
+  updateInspectorLayout();
+}
+
+function restoreQueueFocus(view, id) {
+  const buttons = view === 'qa' ? qaRows.querySelectorAll('.product-name-link') : uploadRows.querySelectorAll('.product-name-link');
+  const selected = [...buttons].find(button => button.dataset.id === id);
+  (selected ?? (view === 'qa' ? qaSearch : uploadSearch)).focus({ preventScroll: true });
+}
+
 function openProduct(id, focus = false) {
   state.activeId = id;
+  const product = currentProduct();
+  if (!product) return;
+  responseNote.value = responseEdits.get(id) ?? product.qaResponseDraft ?? '';
+  inspectorFeedback.hidden = true;
   showView('checklist', true);
-  renderProductList();
   if (!sharedWorkspace()) savePersonal();
-  if (focus) nameInput.focus();
+  (focus ? nameInput : inspectorHeading).focus({ preventScroll: !focus });
+}
+
+dockedInspector?.addEventListener('change', () => {
+  const dialog = [productInspector, reviewDialog].find(panel => panel.open);
+  if (!dialog) return;
+  const body = dialog.querySelector('.inspector-body');
+  const scrollTop = body.scrollTop;
+  const focused = dialog.contains(document.activeElement) ? document.activeElement : dialog.querySelector('h2');
+  dialog.close();
+  presentInspector(dialog);
+  focused.focus({ preventScroll: true });
+  body.scrollTop = scrollTop;
+});
+
+function setStatusBadge(badge, status, labels = qaLabels) {
+  badge.textContent = labels[status] ?? 'Not set';
+  badge.dataset.status = status;
+}
+
+function renderInspectorHeading(prefix, product) {
+  const heading = prefix === 'review' ? reviewHeading : inspectorHeading;
+  const sku = select('#' + prefix + '-sku');
+  heading.textContent = displayName(product);
+  sku.textContent = product.sku;
+  sku.hidden = !product.sku;
+  setStatusBadge(select('#' + prefix + '-badge'), product.qaStatus);
+}
+
+function renderReasons(list, reasons = []) {
+  list.hidden = !reasons.length;
+  list.replaceChildren(...reasons.map(reason => {
+    const chip = document.createElement('li');
+    chip.textContent = reworkReasons[reason];
+    return chip;
+  }));
 }
 
 function createChecklist(container, prefix, onChange) {
@@ -329,10 +409,18 @@ function renderCheckGroups(views, product, qa, showUnchecked = false) {
 
 function renderQAChecklist() {
   const product = { ...reviewing, qaChecked: qaDraft, qaNotApplicable: qaSkipped };
-  renderCheckGroups(qaGroupViews, product, true);
+  renderCheckGroups(qaGroupViews, product, true, qaFilterUnchecked.checked);
   const progress = checklistProgress(product, true);
-  qaChecklistProgress.textContent = progress.checked + ' of ' + progress.applicable + ' checked';
+  qaChecklistProgress.textContent = progressText(progress);
+  updateProgress(reviewProgressTrack, progress);
   qaChecklistProgress.classList.toggle('done', progress.complete);
+}
+
+function progressText(progress, compact = false) {
+  const percent = progress.complete ? 100 : Math.round(progress.checked / progress.applicable * 100);
+  const count = compact ? progress.checked + '/' + progress.applicable :
+    progress.checked + ' of ' + progress.applicable + ' checked';
+  return percent + '% · ' + count;
 }
 
 function updateProgress(track, progress) {
@@ -346,7 +434,7 @@ function renderChecklist() {
   const showUnchecked = filter.checked;
   renderCheckGroups(groupViews, product, false, showUnchecked);
   const progress = checklistProgress(product);
-  progressNumber.textContent = progress.checked + ' of ' + progress.applicable + ' checked';
+  progressNumber.textContent = progressText(progress);
   missingHeading.textContent = progress.complete ? 'Checklist complete' : 'What’s missing';
   missingItems.hidden = progress.complete;
   missingItems.replaceChildren(...progress.missing.map(([, label]) => {
@@ -365,11 +453,17 @@ function renderHistory(container, product) {
   container.querySelector('ol').replaceChildren(...[...product.qaHistory].reverse().map(entry => {
     const item = document.createElement('li');
     const summary = document.createElement('strong');
-    const decision = entry.type === 'resubmit' ? 'Resubmitted for QA' : qaLabels[entry.status];
+    const decision = qaHistoryLabel(entry);
     const person = teamLabels[entry.actor];
     const time = entry.at ? formatter.format(entry.at) : 'Earlier review';
     summary.textContent = [decision, person, time].filter(Boolean).join(' · ');
     item.append(summary);
+    if (entry.reasons?.length) {
+      const tags = document.createElement('ul');
+      tags.className = 'reason-tags';
+      renderReasons(tags, entry.reasons);
+      item.append(tags);
+    }
     if (entry.comment) {
       const comment = document.createElement('span');
       comment.textContent = entry.comment;
@@ -382,7 +476,7 @@ function renderHistory(container, product) {
 function renderActiveProduct({ preserveName = false } = {}) {
   const product = currentProduct();
   if (!product) return;
-  if (showingProduct) checklistHeading.textContent = displayName(product);
+  if (showingProduct) renderInspectorHeading('inspector', product);
   if (!preserveName || document.activeElement !== nameInput) nameInput.value = product.name;
   shopifyStatusSelect.value = product.shopifyStatus;
   uploaderSelect.value = product.uploader;
@@ -393,10 +487,23 @@ function renderActiveProduct({ preserveName = false } = {}) {
     templateSelect.value = product.template;
     assignQaSelect.value = product.qaAssignee;
     shopifyListing.hidden = !product.shopifyUrl;
-    if (product.shopifyUrl) shopifyListing.href = product.shopifyUrl;
-    else shopifyListing.removeAttribute('href');
+    if (product.shopifyUrl) {
+      shopifyListing.href = product.shopifyUrl;
+      shopifyListing.title = product.shopifyUrl;
+      shopifyUrlInput.title = product.shopifyUrl;
+    } else {
+      shopifyListing.removeAttribute('href');
+      shopifyListing.removeAttribute('title');
+      shopifyUrlInput.removeAttribute('title');
+    }
     resubmit.hidden = product.qaStatus !== 'rework' ||
       (workspaceViewer?.role !== 'admin' && !isProductUploader(product, workspaceViewer, teamLabels));
+    responseDraft.hidden = resubmit.hidden;
+    reviewFromProduct.hidden = !product.name.trim();
+    select('#resubmit-draft-fields').hidden = resubmit.hidden;
+    select('#inspector-rework').hidden = product.qaStatus !== 'rework';
+    select('#published-rework-note').textContent = product.qaComment;
+    renderReasons(select('#published-rework-tags'), product.qaReasons);
     renderHistory(select('#product-qa-history'), product);
   }
   renderChecklist();
@@ -404,17 +511,19 @@ function renderActiveProduct({ preserveName = false } = {}) {
 
 function showView(view, productDetail = false) {
   activeView = view;
-  showingProduct = view === 'checklist' && productDetail && Boolean(currentProduct());
+  showingProduct = view === 'checklist' && productDetail && Boolean(currentProduct()) && teamGate.hidden;
+  if (!showingProduct && productInspector.open) productInspector.close();
+  if (view !== 'qa' && reviewDialog.open) reviewDialog.close();
   select('#checklist-view').hidden = view !== 'checklist' || !teamGate.hidden;
   qaView.hidden = view !== 'qa' || !teamGate.hidden;
-  select('#checklist-overview').hidden = showingProduct;
-  select('#checklist-overview-intro').hidden = showingProduct;
-  if (!showingProduct) checklistHeading.textContent = checklistOverviewTitle;
-  select('#checklist-content').hidden = !showingProduct;
-  allProductsButton.hidden = !showingProduct;
   for (const button of viewButtons) button.setAttribute('aria-pressed', String(button.dataset.view === view));
+  if (showingProduct) {
+    renderActiveProduct();
+    presentInspector(productInspector);
+  }
+  renderProductList();
+  updateInspectorLayout();
   if (view === 'qa') renderQA();
-  else if (showingProduct) renderActiveProduct();
   else renderUploadTable();
 }
 
@@ -426,6 +535,7 @@ function showRowSku(row, product) {
   const sku = row.querySelector('.row-sku');
   sku.hidden = !product.sku;
   sku.textContent = product.sku;
+  sku.title = product.sku;
 }
 
 function renderUploadTable() {
@@ -450,22 +560,26 @@ function renderUploadTable() {
     const name = displayName(product);
     const productLink = row.querySelector('.product-name-link');
     productLink.textContent = name;
+    productLink.title = name;
     showRowSku(row, product);
     productLink.dataset.id = product.id;
-    row.querySelector('.upload-shopify').textContent = shopifyLabels[product.shopifyStatus] ?? 'Not set';
+    const selected = showingProduct && product.id === state.activeId;
+    row.toggleAttribute('data-selected', selected);
+    if (selected) productLink.setAttribute('aria-current', 'true');
+    setStatusBadge(row.querySelector('.upload-shopify .shopify-badge'), product.shopifyStatus, shopifyLabels);
     row.querySelector('.upload-uploader').textContent = teamLabels[product.uploader] ?? 'Unassigned';
     const progress = checklistProgress(product);
     const missing = progress.missing.map(([, title]) => title);
-    row.querySelector('.upload-progress-count').textContent = progress.checked + ' of ' + progress.applicable + ' checked';
+    row.querySelector('.upload-progress-count').textContent = progressText(progress, true);
     const track = row.querySelector('progress');
     updateProgress(track, progress);
     track.setAttribute('aria-label', 'Upload progress for ' + name);
     const missingCell = row.querySelector('.upload-missing');
-    missingCell.textContent = missing.length ? missing.join(', ') : 'Completed';
+    const preview = missingCell.querySelector('.queue-preview');
+    preview.textContent = missing.length ? missing.join(', ') : 'Completed';
+    if (missing.length) preview.title = preview.textContent;
     missingCell.classList.toggle('complete', !missing.length);
-    const badge = row.querySelector('.qa-badge');
-    badge.textContent = qaLabels[product.qaStatus];
-    badge.dataset.status = product.qaStatus;
+    setStatusBadge(row.querySelector('.qa-badge'), product.qaStatus);
     if (product.qaStatus === 'rework') {
       const info = infoButtonTemplate.content.firstElementChild.cloneNode(true);
       info.dataset.id = product.id;
@@ -519,7 +633,7 @@ function renderQA() {
     if (scope === 'my-reviews') {
       const viewerId = workspaceViewer?.id;
       return [product.qaReviewer, product.qaCheckedBy].includes(viewerId) ||
-        product.qaHistory.some(entry => entry.type === 'review' && entry.actor === viewerId);
+        product.qaHistory.some(entry => ['review', 'notes'].includes(entry.type) && entry.actor === viewerId);
     }
     return product.uploader === scope;
   });
@@ -539,9 +653,13 @@ function renderQA() {
     const row = template.content.firstElementChild.cloneNode(true);
     const productLink = row.querySelector('.product-name-link');
     productLink.textContent = displayName(product);
+    productLink.title = productLink.textContent;
     showRowSku(row, product);
     productLink.dataset.id = product.id;
-    productLink.dataset.action = 'product';
+    productLink.dataset.action = 'inspect';
+    const selected = reviewDialog.open && product.id === reviewing?.id;
+    row.toggleAttribute('data-selected', selected);
+    if (selected) productLink.setAttribute('aria-current', 'true');
     row.querySelector('.qa-uploader').textContent = teamLabels[product.uploader] ?? '—';
     const reviewedBy = teamLabels[product.qaReviewer];
     const checkedBy = teamLabels[product.qaCheckedBy];
@@ -553,15 +671,21 @@ function renderQA() {
     row.querySelector('.qa-reviewed-by').textContent = reviewedBy ?? (checkedBy || assigned ? '' : '—');
     checkedByDetail.hidden = !checkedBy || checkedBy === reviewedBy;
     if (checkedBy) checkedByDetail.textContent = 'Checked by ' + checkedBy;
-    row.querySelector('.qa-shopify').textContent = shopifyLabels[product.shopifyStatus] ?? '—';
+    setStatusBadge(row.querySelector('.qa-shopify'), product.shopifyStatus, shopifyLabels);
     const uploadProgress = checklistProgress(product);
     const qaProgress = checklistProgress(product, true);
-    row.querySelector('.upload-count').textContent = 'Upload ' + uploadProgress.checked + ' / ' + uploadProgress.applicable;
-    row.querySelector('.review-count').textContent = 'QA ' + qaProgress.checked + ' / ' + qaProgress.applicable;
-    const badge = row.querySelector('.qa-badge');
-    badge.textContent = qaLabels[product.qaStatus];
-    badge.dataset.status = product.qaStatus;
-    row.querySelector('.qa-note span').textContent = product.qaComment || '—';
+    row.querySelector('.upload-count').textContent = 'Upload ' + progressText(uploadProgress, true);
+    row.querySelector('.review-count').textContent = 'QA ' + progressText(qaProgress, true);
+    setStatusBadge(row.querySelector('.qa-badge'), product.qaStatus);
+    const preview = row.querySelector('.note-preview');
+    const summary = product.qaComment || (product.qaReasons ?? []).map(reason => reworkReasons[reason]).join(', ');
+    preview.textContent = summary;
+    preview.title = summary;
+    preview.hidden = !summary;
+    preview.dataset.id = product.id;
+    preview.dataset.action = 'rework';
+    preview.setAttribute('aria-label', 'View rework notes for ' + displayName(product));
+    row.querySelector('.qa-note-empty').hidden = Boolean(summary);
     const review = row.querySelector('.qa-review button');
     review.setAttribute('aria-label', 'Review ' + displayName(product));
     review.dataset.id = product.id;
@@ -592,9 +716,14 @@ function replaceProducts(products, activeId = state.activeId) {
   };
   renderProductList();
   renderActiveProduct({ preserveName: previousId === state.activeId });
-  if (activeView === 'qa') renderQA();
-  else if (showingProduct && !products.some(product => product.id === previousId)) showView('checklist');
-  else if (!showingProduct) renderUploadTable();
+  if (activeView === 'qa') {
+    if (reviewDialog.open && !products.some(product => product.id === reviewing?.id)) reviewDialog.close();
+    renderQA();
+  } else if (showingProduct && !products.some(product => product.id === previousId)) {
+    showView('checklist');
+  } else {
+    renderUploadTable();
+  }
 }
 
 async function workspaceRequest(token, method = 'GET', body, path = '/api/workspace') {
@@ -654,6 +783,7 @@ function showAccessGate(error) {
   newButton.disabled = shareButton.disabled = true;
   for (const button of viewButtons) button.disabled = true;
   if (reviewDialog.open) reviewDialog.close();
+  if (productInspector.open) productInspector.close();
   if (shareDialog.open) shareDialog.close();
   if (uploadReworkDialog.open) uploadReworkDialog.close();
   replaceProducts([], null);
@@ -773,33 +903,37 @@ clearUploadFilters.addEventListener('click', () => {
   uploadSearch.focus();
 });
 
+function showReworkPreview(id) {
+  const product = state.products.find(item => item.id === id);
+  if (!product) return;
+  select('#upload-rework-product').textContent = displayName(product);
+  select('#upload-rework-note').textContent = product.qaComment ||
+    (product.qaReasons?.length ? '' : 'No rework notes have been added yet.');
+  renderReasons(select('#rework-preview-tags'), product.qaReasons);
+  uploadReworkDialog.showModal();
+}
+
 uploadRows.addEventListener('click', event => {
   const button = event.target.closest('[data-id]');
   if (!button) return;
-  if (button.dataset.action === 'rework') {
-    const product = state.products.find(item => item.id === button.dataset.id);
-    if (!product) return;
-    select('#upload-rework-product').textContent = displayName(product);
-    select('#upload-rework-note').textContent = product.qaComment || 'No rework notes have been added yet.';
-    uploadReworkDialog.showModal();
-    return;
-  }
-  openProduct(button.dataset.id);
-  checklistHeading.focus();
+  if (button.dataset.action === 'rework') showReworkPreview(button.dataset.id);
+  else openProduct(button.dataset.id);
 });
 
-allProductsButton.addEventListener('click', () => {
-  showView('checklist');
-  const currentLink = [...uploadRows.querySelectorAll('.product-name-link')].find(button => button.dataset.id === state.activeId);
-  (currentLink ?? uploadSearch).focus();
+allProductsButton.addEventListener('click', () => productInspector.close());
+productInspector.addEventListener('close', () => {
+  if (productInspector.open) return;
+  updateInspectorLayout();
+  if (!showingProduct) return;
+  showingProduct = false;
+  renderProductList();
+  renderUploadTable();
+  if (activeView === 'checklist') restoreQueueFocus('checklist', state.activeId);
 });
 
 productsList.addEventListener('click', event => {
   const button = event.target.closest('[data-id]');
-  if (button) {
-    openProduct(button.dataset.id);
-    checklistHeading.focus();
-  }
+  if (button) openProduct(button.dataset.id);
 });
 
 newButton.addEventListener('click', async () => {
@@ -807,8 +941,7 @@ newButton.addEventListener('click', async () => {
   const product = newProduct();
   try {
     await commit({ type: 'add', id: product.id }, product.id);
-    showView('checklist', true);
-    nameInput.focus();
+    openProduct(product.id, true);
   } catch (error) {
     setSaveStatus(error.message, { error: true });
   } finally {
@@ -825,7 +958,7 @@ nameInput.addEventListener('input', () => {
   }
   const product = currentProduct();
   product.name = nameInput.value;
-  checklistHeading.textContent = displayName(product);
+  inspectorHeading.textContent = displayName(product);
   renderProductList();
   savePersonal();
 });
@@ -857,18 +990,38 @@ for (const [field, type] of [[shopifyStatusSelect, 'shopify'], [uploaderSelect, 
   });
 }
 
-resubmit.addEventListener('click', async () => {
+responseNote.addEventListener('input', () => responseEdits.set(state.activeId, responseNote.value));
+
+async function saveResubmission(type) {
   const product = currentProduct();
-  resubmit.disabled = true;
+  if (!product) return;
+  resubmit.disabled = responseDraft.disabled = allProductsButton.disabled = true;
+  inspectorFeedback.hidden = true;
+  inspectorFeedback.removeAttribute('data-error');
   try {
-    await commit({ type: 'resubmit', id: product.id, revision: product.qaRevision });
-    setSaveStatus('Resubmitted for QA');
+    await commit({ type, id: product.id, revision: product.qaRevision, comment: responseNote.value });
+    responseEdits.delete(product.id);
+    if (state.activeId === product.id) {
+      inspectorFeedback.textContent = type === 'resubmit' ? 'Resubmitted for QA.' : 'Draft saved to QA history.';
+      inspectorFeedback.hidden = false;
+      if (type === 'resubmit') inspectorHeading.focus({ preventScroll: true });
+    }
   } catch (error) {
-    setSaveStatus(error.message, { error: true });
+    if (state.activeId === product.id) {
+      inspectorFeedback.textContent = error.message;
+      inspectorFeedback.setAttribute('data-error', '');
+      inspectorFeedback.hidden = false;
+    }
     refreshWorkspace({ quiet: true });
   } finally {
-    resubmit.disabled = false;
+    resubmit.disabled = responseDraft.disabled = allProductsButton.disabled = false;
   }
+}
+
+resubmit.addEventListener('click', () => saveResubmission('resubmit'));
+responseDraft.addEventListener('click', () => saveResubmission('qa-response-draft'));
+productInspector.addEventListener('cancel', event => {
+  if (resubmit.disabled) event.preventDefault();
 });
 
 filter.addEventListener('change', renderChecklist);
@@ -903,39 +1056,67 @@ qaSearch.addEventListener('input', renderQA);
 qaScope.addEventListener('change', renderQA);
 refreshButton.addEventListener('click', () => refreshWorkspace());
 
+function openReview(product) {
+  if (reviewSave.disabled || reviewDraftButton.disabled) return;
+  if (activeView !== 'qa') showView('qa');
+  reviewing = product;
+  state.activeId = product.id;
+  qaDraft = new Set(product.qaChecked);
+  qaSkipped = new Set(product.qaNotApplicable);
+  qaFilterUnchecked.checked = false;
+  reviewAssignee.value = product.qaAssignee;
+  assignmentFeedback.textContent = '';
+  select('#review-assignment').hidden = !accountMode;
+  renderHistory(select('#review-qa-history'), product);
+  renderInspectorHeading('review', product);
+  reviewStatus.value = product.qaStatus;
+  checkedBySelect.value = accountMode ? workspaceViewer.id : product.qaCheckedBy || (product.qaRevision === 0 ? workspaceViewer?.id ?? '' : '');
+  reviewIdentity.textContent = workspaceViewer ? 'Saving as ' + teamLabels[workspaceViewer.id] : '';
+  const draft = reviewEdits.get(product.id) ?? product.qaDraft ?? { comment: product.qaComment, reasons: product.qaReasons ?? [] };
+  reviewNote.value = draft.comment;
+  for (const field of reviewReasons) field.checked = draft.reasons.includes(field.value);
+  renderQAChecklist();
+  renderReviewFields();
+  reviewError.hidden = reviewFeedback.hidden = true;
+  presentInspector(reviewDialog);
+  renderQA();
+  renderProductList();
+  reviewHeading.focus({ preventScroll: true });
+}
+
 qaRows.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const product = state.products.find(item => item.id === button.dataset.id);
   if (!product) return;
-  if (button.dataset.action === 'product') {
-    openProduct(product.id, true);
-    return;
-  }
-  reviewing = product;
-  qaDraft = new Set(product.qaChecked);
-  qaSkipped = new Set(product.qaNotApplicable);
-  reviewAssignee.value = product.qaAssignee;
-  assignmentFeedback.textContent = '';
-  select('#review-assignment').hidden = !accountMode;
-  renderHistory(select('#review-qa-history'), product);
-  select('#review-product').textContent = displayName(product);
-  reviewStatus.value = product.qaStatus;
-  checkedBySelect.value = accountMode ? workspaceViewer.id : product.qaCheckedBy || (product.qaRevision === 0 ? workspaceViewer?.id ?? '' : '');
-  reviewIdentity.textContent = workspaceViewer ? 'Saving as ' + teamLabels[workspaceViewer.id] : '';
-  reviewNote.value = product.qaComment;
-  renderQAChecklist();
-  renderReviewFields();
-  reviewError.hidden = true;
-  reviewDialog.showModal();
+  if (button.dataset.action === 'rework') showReworkPreview(product.id);
+  else openReview(product);
+});
+reviewFromProduct.addEventListener('click', () => {
+  const product = currentProduct();
+  if (product) openReview(product);
+});
+select('#review-upload').addEventListener('click', () => {
+  if (reviewing) openProduct(reviewing.id);
 });
 
 function renderReviewFields() {
   reviewIdentity.hidden = !workspaceViewer;
-  reviewNotes.hidden = reviewStatus.value !== 'rework';
+  reviewSave.textContent = { approved: 'Approve', rework: 'Send to rework' }[reviewStatus.value] ?? 'Save review';
+}
+
+function selectedReasons() {
+  return reviewReasons.filter(field => field.checked).map(field => field.value);
+}
+
+function rememberReviewNotes() {
+  if (reviewing) reviewEdits.set(reviewing.id, { comment: reviewNote.value, reasons: selectedReasons() });
 }
 
 reviewStatus.addEventListener('change', renderReviewFields);
+qaFilterUnchecked.addEventListener('change', renderQAChecklist);
+reviewNote.addEventListener('input', rememberReviewNotes);
+for (const field of reviewReasons) field.addEventListener('change', rememberReviewNotes);
 reviewAssignee.addEventListener('change', async () => {
   const id = reviewing.id;
   const value = reviewAssignee.value;
@@ -954,36 +1135,75 @@ reviewAssignee.addEventListener('change', async () => {
   }
 });
 
+
 reviewClose.addEventListener('click', () => reviewDialog.close());
+reviewDialog.addEventListener('close', () => {
+  if (reviewDialog.open) return;
+  updateInspectorLayout();
+  if (activeView === 'qa') {
+    renderQA();
+    renderProductList();
+    restoreQueueFocus('qa', reviewing?.id);
+  }
+});
 reviewDialog.addEventListener('cancel', event => {
   if (reviewSave.disabled) event.preventDefault();
 });
-select('#review-form').addEventListener('submit', async event => {
-  event.preventDefault();
-  reviewSave.disabled = reviewClose.disabled = true;
-  reviewError.hidden = true;
+
+async function saveReview(type) {
+  if (!reviewing || reviewSave.disabled) return;
+  const { id, qaRevision } = reviewing;
+  reviewError.hidden = reviewFeedback.hidden = true;
+  const comment = reviewNote.value;
+  const reasons = selectedReasons();
+  if (type === 'review') {
+    const progress = checklistProgress({ ...reviewing, qaChecked: qaDraft, qaNotApplicable: qaSkipped }, true);
+    if (reviewStatus.value === 'approved' && reviewing.qaStatus !== 'approved' && !progress.complete) {
+      reviewError.textContent = 'Complete the remaining QA checklist items before approving.';
+    } else if (reviewStatus.value === 'rework' && !comment.trim() && !reasons.length) {
+      reviewError.textContent = 'Select a rework reason or enter a note before sending this product back.';
+    } else {
+      reviewError.textContent = '';
+    }
+    if (reviewError.textContent) {
+      reviewError.hidden = false;
+      return;
+    }
+  }
+  reviewSave.disabled = reviewDraftButton.disabled = reviewClose.disabled = true;
+  const review = {
+    status: reviewStatus.value, qaChecked: [...qaDraft], qaNotApplicable: [...qaSkipped],
+    qaCheckedBy: checkedBySelect.value, reviewer: checkedBySelect.value || reviewing.qaReviewer,
+    enforceReview: true
+  };
   try {
-    await commit({
-      type: 'review',
-      id: reviewing.id,
-      revision: reviewing.qaRevision,
-      status: reviewStatus.value,
-      qaChecked: [...qaDraft],
-      qaNotApplicable: [...qaSkipped],
-      qaCheckedBy: checkedBySelect.value,
-      reviewer: checkedBySelect.value || reviewing.qaReviewer,
-      comment: reviewNote.value
-    });
-    reviewDialog.close();
-    const reviewButton = [...qaRows.querySelectorAll('[data-action="review"]')].find(button => button.dataset.id === reviewing.id);
-    (reviewButton ?? qaSearch).focus({ preventScroll: true });
+    await commit({ type, id, revision: qaRevision, comment, reasons,
+      ...(type === 'review' ? review : { authoredBy: workspaceViewer?.id }) });
+    reviewEdits.delete(id);
+    if (!reviewDialog.open || reviewing.id !== id) return;
+    reviewing = state.products.find(product => product.id === id);
+    if (!reviewing) return;
+    renderInspectorHeading('review', reviewing);
+    renderHistory(select('#review-qa-history'), reviewing);
+    reviewFeedback.textContent = type === 'qa-draft' ? 'Draft saved to QA history.' :
+      reviewing.qaStatus === 'approved' ? 'Product approved.' :
+      reviewing.qaStatus === 'rework' ? 'Product sent back for rework.' : 'Review saved.';
+    reviewFeedback.hidden = false;
   } catch (error) {
-    reviewError.textContent = error.message;
-    reviewError.hidden = false;
+    if (reviewDialog.open && reviewing.id === id) {
+      reviewError.textContent = error.message;
+      reviewError.hidden = false;
+    }
     if (sharedWorkspace()) refreshWorkspace({ quiet: true });
   } finally {
-    reviewSave.disabled = reviewClose.disabled = false;
+    reviewSave.disabled = reviewDraftButton.disabled = reviewClose.disabled = false;
   }
+}
+
+reviewDraftButton.addEventListener('click', () => saveReview('qa-draft'));
+select('#review-form').addEventListener('submit', event => {
+  event.preventDefault();
+  saveReview('review');
 });
 
 select('#copy-description-prompt').addEventListener('click', async () => {

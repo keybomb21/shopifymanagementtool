@@ -50,7 +50,8 @@ export function notificationForChange(action, previous, product, viewer, members
       activeRecipient(previous.qaCheckedBy, members, labels);
     kind = 'resubmitted';
   } else if (action.type === 'review' && product.qaStatus !== 'pending' &&
-    (previous.qaStatus !== product.qaStatus || (product.qaStatus === 'rework' && product.qaComment !== previous.qaComment))) {
+    (previous.qaStatus !== product.qaStatus || (product.qaStatus === 'rework' && (product.qaComment !== previous.qaComment ||
+      product.qaReasons.join() !== previous.qaReasons.join())))) {
     recipient = activeRecipient(product.uploader, members, labels);
     kind = product.qaStatus;
   }

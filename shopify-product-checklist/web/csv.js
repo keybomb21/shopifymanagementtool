@@ -1,4 +1,4 @@
-import { checklistProgress, qaLabels, shopifyLabels, storeLabels } from './products.js';
+import { checklistProgress, qaHistoryLabel, qaLabels, reworkReasons, shopifyLabels, storeLabels } from './products.js';
 
 function csvRows(source) {
   const rows = [];
@@ -82,20 +82,20 @@ export function readProductCsv(source) {
 
 export function exportQaCsv(products, people) {
   const title = ['Product Name', 'SKU', 'Shopify URL', 'Store', 'Shopify Status', 'Uploaded By', 'Upload Checklist',
-    'QA Status', 'QA Assigned To', 'QA Checked By', 'QA Checklist', 'Latest Rework Note', 'QA History'];
+    'QA Status', 'QA Assigned To', 'QA Checked By', 'QA Checklist', 'Latest Rework Note', 'Rework Reasons', 'QA History'];
   const count = (product, qa) => {
     const { checked, applicable } = checklistProgress(product, qa);
     return checked + ' of ' + applicable;
   };
   const history = product => product.qaHistory.map(entry => [
     entry.at ? new Date(entry.at).toISOString() : 'Earlier review',
-    entry.type === 'resubmit' ? 'Resubmitted for QA' : qaLabels[entry.status],
-    people[entry.actor], entry.comment
+    qaHistoryLabel(entry),
+    people[entry.actor], (entry.reasons ?? []).map(reason => reworkReasons[reason]).join(', '), entry.comment
   ].filter(Boolean).join(' · ')).join('\n');
   const rows = products.map(product => [
     product.name, product.sku, product.shopifyUrl, storeLabels[product.store], shopifyLabels[product.shopifyStatus],
     people[product.uploader], count(product, false), qaLabels[product.qaStatus], people[product.qaAssignee],
-    people[product.qaCheckedBy], count(product, true), product.qaComment, history(product)
+    people[product.qaCheckedBy], count(product, true), product.qaComment, (product.qaReasons ?? []).map(reason => reworkReasons[reason]).join(', '), history(product)
   ]);
   const quote = value => {
     const text = String(value ?? '');
