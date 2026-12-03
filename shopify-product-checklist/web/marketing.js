@@ -46,7 +46,7 @@ export function connectMarketing({viewer,products}){
   const refresh=iconButton('refresh','Refresh',load,'button mk-refresh');const clearFilters=button('Clear filters',()=>{store='';search='';storeFilter.value='';searchInput.value='';render()},'mk-link');clearFilters.hidden=true;
   toolbar.append(searchWrap,storeFilter,clearFilters,refresh);
   main.append(header,toolbar,status,editor,body);workspace.replaceChildren(sidebar,main);
-  function switchView(id){if(editing&&!confirm('Discard unsaved marketing item changes?'))return;closeEditor();view=id;render();}
+  function switchView(id){if(editing&&!confirm('Discard unsaved marketing item changes?'))return;const changed=id!==view;closeEditor();view=id;render();if(changed&&typeof window.matchMedia==='function'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches&&typeof headingText.animate==='function'){headingText.getAnimations?.().forEach(animation=>animation.cancel());headingText.animate([{opacity:.8,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:150,easing:'ease-out'});}}
   function defaultRecord(){return {type:view==='Paid Ads Campaigns'?'Paid campaign':view==='Product Marketing Board'?'Product promotion':view==='Creative Assets'?'Creative asset':'Post',store};}
   async function load(){
     if(loading)return loading;const current=++generation;refresh.disabled=true;

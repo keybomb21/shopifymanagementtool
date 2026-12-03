@@ -33,6 +33,18 @@ export function summarizeDashboard(products,viewer,marketing=[],now=new Date()){
 export function connectDashboard({viewer,products,ready,request,canProducts,canMarketing,openProduct,openQueue,openMarketing,openChangelog,openNotifications}){
   const root=document.querySelector('#dashboard-workspace'),greeting=document.querySelector('#dashboard-greeting');
   let logs=null,marketing=null,inbox=null,errors={},loading=null,lastLoad=0,loadedViewer='';
+  let animateNextEntry=false;
+  function enter(){ animateNextEntry=true; }
+  function animateMetrics(grid){
+    // Animate only the four small summary cards, once per explicit page entry.
+    // Background polling and ordinary data refreshes never schedule motion.
+    if(!animateNextEntry || !ready() || document.querySelector('#dashboard-view')?.hidden)return;
+    animateNextEntry=false;
+    if(typeof window.matchMedia!=='function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    [...grid.children].slice(0,4).forEach((card,index)=>{
+      if(typeof card.animate==='function')card.animate([{opacity:0.78,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:180,delay:index*18,easing:'cubic-bezier(.2,.7,.2,1)',fill:'backwards'});
+    });
+  }
   function panel(title,sub,action){const p=el('section',null,'card dash-panel'),h=el('div',null,'dash-panel-header'),left=el('div');left.append(el('h2',title));if(sub)left.append(el('p',sub,'dash-muted'));h.append(left);if(action)h.append(action);p.append(h);return p}
   const empty=text=>el('p',text,'dash-empty');
   function metric(label,value,note,action){const p=el('article',null,'card dash-metric');p.append(el('p',label,'dash-label'),el('strong',value,'dash-number'),el('p',note,'dash-muted'));if(action)p.append(action);return p}
@@ -51,7 +63,7 @@ export function connectDashboard({viewer,products,ready,request,canProducts,canM
     root.replaceChildren();
     const top=el('div',null,'dash-toolbar');top.append(el('span',ready()?'Shared workspace overview':'Loading product records…','dash-muted'),button('Refresh dashboard',()=>load(true),'button'));root.append(top);
     const metrics=el('div',null,'dash-metrics');
-    metrics.append(metric('Assigned to me',qty(m.assigned.length),'QA assignments, all statuses',canProducts()?button('My QA queue',()=>openQueue('my-assigned')):null),metric('Pending my QA',qty(m.pending.length),'Assigned and awaiting review',canProducts()?button('Review queue',()=>openQueue('my-assigned','pending')):null),metric('My products in rework',qty(m.rework.length),'Uploaded by you',canProducts()?button('Open rework queue',()=>openQueue('my-rework')):null),metric('Unread updates',inbox?String(inbox.unreadCount):'—','Personal notifications',button('View notifications',openNotifications)));root.append(metrics);
+    metrics.append(metric('Assigned to me',qty(m.assigned.length),'QA assignments, all statuses',canProducts()?button('My QA queue',()=>openQueue('my-assigned')):null),metric('Pending my QA',qty(m.pending.length),'Assigned and awaiting review',canProducts()?button('Review queue',()=>openQueue('my-assigned','pending')):null),metric('My products in rework',qty(m.rework.length),'Uploaded by you',canProducts()?button('Open rework queue',()=>openQueue('my-rework')):null),metric('Unread updates',inbox?String(inbox.unreadCount):'—','Personal notifications',button('View notifications',openNotifications)));root.append(metrics);animateMetrics(metrics);
     const attention=panel('Needs your attention','Your actionable work, separate from team totals.');
     const tasks=el('div',null,'dash-attention-grid');
     tasks.append(section('Pending QA · '+qty(m.pending.length),m.pending,p=>productRow(p,true),ready()?'No pending QA assignments.':'Loading assignments…'),section('Rework requested · '+qty(m.rework.length),m.rework,p=>productRow(p,false),ready()?'No products awaiting your rework.':'Loading products…'),section('Incomplete uploads · '+qty(m.incomplete.length),m.incomplete,p=>productRow(p,false),ready()?'No incomplete upload checklists.':'Loading products…'));attention.append(tasks);root.append(attention);
@@ -70,5 +82,5 @@ export function connectDashboard({viewer,products,ready,request,canProducts,canM
     const id=v.id;
     loading=(async()=>{try{const requests=[['logs','/api/workspace/changelog'],['marketing','/api/workspace/marketing-summary'],['inbox','/api/workspace/notifications?include=changelog']];const results=await Promise.allSettled(requests.map(([,path])=>request(path)));if(viewer()?.id!==id)return;errors={};results.forEach((result,i)=>{const key=requests[i][0];if(result.status==='fulfilled'){if(key==='logs')logs=result.value.entries??[];if(key==='marketing')marketing=result.value.records??[];if(key==='inbox')inbox=result.value}else{errors[key]='Unable to load this section. Refresh to retry.';if(key==='logs')logs=null;if(key==='marketing')marketing=null;if(key==='inbox')inbox=null}});loadedViewer=id;lastLoad=Date.now();render()}finally{loading=null}})();return loading;
   }
-  return {render,load};
+  return {render,load,enter};
 }

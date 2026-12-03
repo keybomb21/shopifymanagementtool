@@ -619,13 +619,19 @@ function showView(view, productDetail = false) {
   const canView = teamGate.hidden && (!accountMode || productAccess());
   const marketingVisible = teamGate.hidden && view === 'marketing' && marketingAccess();
   const dashboardVisible = teamGate.hidden && view === 'dashboard' && accountMode && Boolean(workspaceViewer);
+  const dashboardPage = select('#dashboard-view');
+  const enteringDashboard = dashboardVisible && dashboardPage.hidden;
   select('#marketing-view').hidden = !marketingVisible;
-  select('#dashboard-view').hidden = !dashboardVisible;
+  dashboardPage.hidden = !dashboardVisible;
   select('.layout').classList.toggle('marketing-page', marketingVisible || dashboardVisible);
   select('.sidebar').hidden = marketingVisible || dashboardVisible || (accountMode && !productAccess());
   if (accountMode) newButton.hidden = marketingVisible || dashboardVisible || !productAccess();
   if (marketingVisible && (previousView !== view || !marketingWorkspace?.loaded())) marketingWorkspace?.load();
-  if (dashboardVisible) { dashboardWorkspace?.render(); dashboardWorkspace?.load(); }
+  if (dashboardVisible) {
+    if (enteringDashboard) dashboardWorkspace?.enter();
+    dashboardWorkspace?.render();
+    dashboardWorkspace?.load();
+  }
   showingProduct = canView && view === 'checklist' && productDetail && Boolean(currentProduct());
   showingReview = canView && view === 'qa' && productDetail && Boolean(reviewing);
   select('#checklist-view').hidden = !canView || view !== 'checklist' || showingProduct;
