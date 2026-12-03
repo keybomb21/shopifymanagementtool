@@ -1158,10 +1158,13 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
   }
   @container (max-width: 855px) {
     .workspace-split[data-inspecting] .product-table tbody tr {
-      grid-template-columns: minmax(0, 1fr) minmax(100px, auto) auto;
+      grid-template-columns: minmax(0, 1fr) 122px 80px;
       align-items: center;
       gap: 5px 12px;
       padding-block: 12px;
+    }
+    .workspace-split[data-inspecting] .upload-table tbody tr {
+      grid-template-columns: minmax(0, 1fr) 94px 128px;
     }
     .workspace-split[data-inspecting] .product-table td[data-label]::before { display: none; }
     .workspace-split[data-inspecting] .upload-name,
