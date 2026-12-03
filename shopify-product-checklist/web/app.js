@@ -651,6 +651,7 @@ function renderContextSidebar() {
   select('#sidebar-product-search').hidden = !accountMode;
   select('.brand-context').textContent = !accountMode ? 'Shopify checklist' : ({dashboard:'Daily overview',checklist:'Product checklist',qa:'Quality assurance',marketing:'Marketing & Paid Ads'})[view] ?? 'Team workspace';
   if (marketing || shortcuts.hidden) return;
+  if (checklist && !accountMode) { shortcuts.hidden=true; return; }
   const named = state.products.filter(p => p.name.trim());
   const canCount = !sharedWorkspace() || workspaceReady;
   const count = n => canCount ? n : null;
@@ -665,7 +666,7 @@ function renderContextSidebar() {
     const jump = id => () => {const target=select('#'+id);if(target){target.scrollIntoView({block:'start'});target.focus({preventScroll:true});}};
     group('Daily workspace',[
       item('overview','Overview',null,false,jump('dashboard-heading')),
-      item('attention','Needs your attention',count(assigned.filter(p=>p.qaStatus==='pending').length+mine.filter(p=>p.qaStatus==='rework').length),false,jump('dashboard-attention')),
+      item('attention','Needs your attention',count(assigned.filter(p=>p.qaStatus==='pending').length+mine.filter(p=>p.qaStatus==='rework').length+mine.filter(p=>!checklistProgress(p).complete).length),false,jump('dashboard-attention')),
       item('assignments','My QA assignments',count(assigned.length),false,jump('dashboard-assignments')),
       item('statuses','All product statuses',count(named.length),false,jump('dashboard-statuses')),
       item('marketing','Marketing briefing',dashboardSidebarCounts?.due??null,false,jump('dashboard-marketing')),
@@ -680,11 +681,12 @@ function renderContextSidebar() {
     ]);
   } else if (qa) {
     const scope=qaScope.value;
-    const qaChoice=(key,label,n,filter='all',person='all')=>item(key,label,count(n),!showingReview&&qaFilter===filter&&scope===person,()=>navigateSidebarQueue('qa',()=>{qaFilter=filter;qaScope.value=person;}));
+    const advancedClear=Object.values(Object.fromEntries(new FormData(qaAdvancedFilters))).every(value=>value==='all')&&!qaSearch.value.trim();
+    const qaChoice=(key,label,n,filter='all',person='all')=>item(key,label,count(n),!showingReview&&advancedClear&&qaFilter===filter&&scope===person,()=>navigateSidebarQueue('qa',()=>{qaFilter=filter;qaScope.value=person;}));
     group('QA queues',[
       ...(signedIn?[
         qaChoice('my-queue','My queue',named.filter(p=>isAssignedToMe(p)||isMyRework(p)).length,'my-queue'),
-        qaChoice('assigned','Assigned to me',named.filter(p=>p.qaAssignee===workspaceViewer.id).length,'all','my-assigned'),
+        qaChoice('assigned','Pending my QA',named.filter(isAssignedToMe).length,'all','my-assigned'),
         qaChoice('my-rework','My rework',named.filter(isMyRework).length,'all','my-rework')
       ]:[]),
       qaChoice('all','All products',named.length)
@@ -695,7 +697,7 @@ function renderContextSidebar() {
     ]);
   } else if (checklist && accountMode) {
     const field = key => uploadFilters.elements.namedItem(key);
-    const uploadChoice=(key,label,n,filter,value)=>item(key,label,count(n),!showingProduct&&(filter?field(filter).value===value:field('progress').value==='all'&&field('store').value==='all'&&field('shopifyStatus').value==='all'),()=>navigateSidebarQueue('checklist',()=>{if(filter)field(filter).value=value;}));
+    const uploadChoice=(key,label,n,filter,value)=>item(key,label,count(n),!showingProduct&&!uploadSearch.value.trim()&&uploadQaChecks.every(c=>c.checked)&&['progress','store','shopifyStatus','uploader'].every(k=>field(k).value===(k===filter?value:'all')),()=>navigateSidebarQueue('checklist',()=>{if(filter)field(filter).value=value;}));
     group('Upload overview',[
       uploadChoice('all','All products',state.products.length),
       uploadChoice('incomplete','Incomplete checklists',state.products.filter(p=>!checklistProgress(p).complete).length,'progress','incomplete'),
