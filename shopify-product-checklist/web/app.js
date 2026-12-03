@@ -1,6 +1,7 @@
 import { allSections, changeProduct, checklistProgress, isProductUploader, newProduct, normaliseProduct, noteLimit,
   qaLabels, shopifyLabels, storeLabels, teamLabels, templates } from './products.js';
 import { exportQaCsv, readProductCsv } from './csv.js';
+import { connectChangelog } from './changelog.js';
 import { openNotifications } from './notifications.js';
 import { openAccountWorkspace } from './accounts.js';
 
@@ -1209,6 +1210,7 @@ function setAccountPermissions(viewer) {
   uploaderSelect.disabled = !admin;
   checkedBySelect.disabled = true;
   select('#manage-accounts').hidden = !admin;
+  select('#changelog-composer').hidden = !admin;
   if (!admin) select('#accounts-dialog').close();
 }
 
@@ -1249,9 +1251,15 @@ if (accountMode) {
       showView('checklist');
       refreshButton.hidden = false;
       refreshWorkspace();
-      openNotifications({
+      const changelog = connectChangelog({
         request: (method, body, query = '') =>
-          workspaceRequest(workspaceToken, method, body, '/api/workspace/notifications' + query),
+          workspaceRequest(workspaceToken, method, body, '/api/workspace/changelog' + query)
+      });
+      openNotifications({
+        request: (method, body, before = null) => workspaceRequest(workspaceToken, method, body,
+          '/api/workspace/notifications?include=changelog' + (before === null ? '' : '&before=' + encodeURIComponent(before))),
+        prepareChangelog: changelog.loadEntry,
+        openChangelog: changelog.show,
         async prepareProduct(id) {
           await refreshWorkspace({ quiet: true });
           if (!state.products.some(product => product.id === id)) {

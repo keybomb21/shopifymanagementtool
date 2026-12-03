@@ -7,7 +7,8 @@ const sources = {
   '/accounts.js': 'web/accounts.js',
   '/products.js': 'web/products.js',
   '/csv.js': 'web/csv.js',
-  '/notifications.js': 'web/notifications.js'
+  '/notifications.js': 'web/notifications.js',
+  '/changelog.js': 'web/changelog.js'
 };
 
 const assets = Object.fromEntries(await Promise.all(
@@ -21,3 +22,4 @@ await writeFile('dist/server/index.js', worker + '\nexport default createWorker(
 await copyFile('web/products.js', 'dist/server/products.js');
 await copyFile('server/qa-team.js', 'dist/server/qa-team.js');
 await copyFile('server/notifications.js', 'dist/server/notifications.js');
+await copyFile('server/changelog.js', 'dist/server/changelog.js');

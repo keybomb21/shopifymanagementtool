@@ -1,3 +1,4 @@
+import { ensureChangelogStorage } from './changelog.js';
 import { isProductUploader, ProductError } from './products.js';
 
 const pageSize = 30;
@@ -69,9 +70,86 @@ export function insertNotification(db, workspace, productId, revision, event) {
 
 const validId = id => Number.isSafeInteger(id) && id > 0;
 
-export async function notificationRoute(request, db, viewer, readBody) {
+// QA IDs stay positive for existing clients. Negative IDs identify changelog entries in the combined inbox.
+const validCombinedId = id => Number.isSafeInteger(id) && id !== 0;
+const cursorFor = item => item.createdAt + '.' + item.id;
+
+function parseCursor(cursor) {
+  const match = typeof cursor === 'string' && /^(\d+)\.(-?\d+)$/.exec(cursor);
+  if (!match) throw new ProductError('That notification page is unavailable.');
+  const time = Number(match[1]);
+  const id = Number(match[2]);
+  if (!validId(time) || !validCombinedId(id)) throw new ProductError('That notification page is unavailable.');
+  return { time, id };
+}
+
+async function combinedNotifications(request, db, viewer, readBody, query) {
   if (request.method === 'GET') {
-    const cursor = new URL(request.url).searchParams.get('before');
+    const { time, id } = query.has('before') ? parseCursor(query.get('before')) :
+      { time: Number.MAX_SAFE_INTEGER, id: Number.MAX_SAFE_INTEGER };
+    await ensureNotificationStorage(db);
+    await ensureChangelogStorage(db);
+    const [page, count] = await db.batch([
+      db.prepare(`WITH inbox AS (
+        SELECT n.id, n.kind, n.product_id AS productId, n.product_name AS title,
+          NULL AS entryId, n.created_at AS createdAt, n.read_at AS readAt, a.name AS actorName
+        FROM shelfrelay_notifications n JOIN shelfrelay_accounts a ON a.id = n.actor_id
+        WHERE n.recipient_id = ?
+        UNION ALL
+        SELECT -c.id, 'changelog', NULL, c.title, c.id, c.published_at, i.read_at, a.name
+        FROM shelfrelay_changelog_inbox i JOIN shelfrelay_changelog c ON c.id = i.entry_id
+        JOIN shelfrelay_accounts a ON a.id = c.author_id
+        WHERE i.recipient_id = ?
+      )
+      SELECT * FROM inbox WHERE (createdAt, id) < (?, ?)
+      ORDER BY createdAt DESC, id DESC LIMIT ?`)
+        .bind(viewer.id, viewer.id, time, id, pageSize + 1),
+      db.prepare(`SELECT
+        (SELECT COUNT(*) FROM shelfrelay_notifications WHERE recipient_id = ? AND read_at IS NULL) +
+        (SELECT COUNT(*) FROM shelfrelay_changelog_inbox WHERE recipient_id = ? AND read_at IS NULL) AS unreadCount`)
+        .bind(viewer.id, viewer.id)
+    ]);
+    const items = page.results.slice(0, pageSize);
+    return { items, unreadCount: count.results[0].unreadCount,
+      nextBefore: page.results.length > pageSize ? cursorFor(items.at(-1)) : null };
+  }
+
+  if (request.method === 'PATCH') {
+    const { id, through } = await readBody(request, 4096);
+    if (!(validCombinedId(id) && through === undefined) && !(typeof through === 'string' && id === undefined)) {
+      throw new ProductError('Choose which notifications to mark read.');
+    }
+    const boundary = through === undefined ? null : parseCursor(through);
+    await ensureNotificationStorage(db);
+    await ensureChangelogStorage(db);
+    const readAt = Date.now();
+    if (boundary) {
+      await db.batch([
+        db.prepare(`UPDATE shelfrelay_notifications SET read_at = ?
+          WHERE recipient_id = ? AND read_at IS NULL AND (created_at, id) <= (?, ?)`)
+          .bind(readAt, viewer.id, boundary.time, boundary.id),
+        db.prepare(`UPDATE shelfrelay_changelog_inbox SET read_at = ?
+          WHERE recipient_id = ? AND read_at IS NULL AND entry_id IN (
+            SELECT id FROM shelfrelay_changelog WHERE (published_at, -id) <= (?, ?)
+          )`).bind(readAt, viewer.id, boundary.time, boundary.id)
+      ]);
+    } else if (id < 0) {
+      await db.prepare(`UPDATE shelfrelay_changelog_inbox SET read_at = ?
+        WHERE recipient_id = ? AND entry_id = ? AND read_at IS NULL`).bind(readAt, viewer.id, -id).run();
+    } else {
+      await db.prepare(`UPDATE shelfrelay_notifications SET read_at = ?
+        WHERE recipient_id = ? AND id = ? AND read_at IS NULL`).bind(readAt, viewer.id, id).run();
+    }
+    return { readAt };
+  }
+  throw new ProductError('Method not allowed.', 405);
+}
+
+export async function notificationRoute(request, db, viewer, readBody) {
+  const query = new URL(request.url).searchParams;
+  if (query.get('include') === 'changelog') return combinedNotifications(request, db, viewer, readBody, query);
+  if (request.method === 'GET') {
+    const cursor = query.get('before');
     const before = cursor === null ? Number.MAX_SAFE_INTEGER : Number(cursor);
     if (!validId(before)) throw new ProductError('That notification page is unavailable.');
     await ensureNotificationStorage(db);

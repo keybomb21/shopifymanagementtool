@@ -77,6 +77,7 @@
                 <div class="account-menu-panel">
                   <button type="button" id="open-csv-import" hidden>Import CSV</button>
                   <button type="button" id="export-qa-csv" hidden>Export QA CSV</button>
+                  <button type="button" id="open-changelog" aria-haspopup="dialog" aria-controls="changelog-dialog" hidden>Changelog</button>
                   <button type="button" id="manage-accounts" hidden>Team settings</button>
                   <button type="button" id="account-sign-out" hidden>Sign out</button>
                 </div>
@@ -385,6 +386,36 @@
         <button type="submit" class="button button-primary" id="review-save">Save review</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="changelog-dialog" aria-labelledby="changelog-heading">
+    <div class="notification-heading">
+      <h2 id="changelog-heading">Changelog</h2>
+      <button type="button" class="button" id="changelog-all" hidden>All updates</button>
+    </div>
+    <details id="changelog-composer" class="changelog-composer" hidden>
+      <summary>Write an update</summary>
+      <form id="changelog-form">
+        <fieldset class="changelog-fields">
+          <label class="field-label">Title
+            <input class="field-control" name="title" type="text" maxlength="120" required>
+          </label>
+          <label class="field-label">Release notes
+            <textarea class="field-control" name="notes" rows="5" maxlength="5000" required></textarea>
+          </label>
+          <p>Publishing notifies other active team members in ShelfRelay.</p>
+          <p class="dialog-error" id="changelog-publish-error" role="alert" hidden></p>
+          <button type="submit" class="button button-primary">Publish update</button>
+        </fieldset>
+      </form>
+    </details>
+    <p id="changelog-status" role="status"></p>
+    <p class="dialog-error" id="changelog-error" role="alert" hidden></p>
+    <div id="changelog-entries"></div>
+    <div class="dialog-actions">
+      <button type="button" id="changelog-older" hidden>Load older</button>
+      <button type="button" id="changelog-close" autofocus>Close</button>
+    </div>
   </dialog>
 
   <dialog id="notification-dialog" aria-labelledby="notification-heading">

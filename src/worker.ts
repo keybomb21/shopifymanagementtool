@@ -1,4 +1,5 @@
 import { accountLabels, accountRoute, accountViewer, requireAccount } from '../shopify-product-checklist/server/accounts.js';
+import { changelogRoute } from '../shopify-product-checklist/server/changelog.js';
 import { notificationRoute } from '../shopify-product-checklist/server/notifications.js';
 import { ProductError } from '../shopify-product-checklist/server/products.js';
 import { json, readBody, shelfRelayProducts } from '../shopify-product-checklist/server/worker.js';
@@ -26,6 +27,9 @@ export default {
         const viewer = requireAccount(await accountViewer(request, env.DB));
         if (url.pathname === '/api/workspace/notifications') {
           return json(await notificationRoute(request, env.DB, viewer, readBody));
+        }
+        if (url.pathname === '/api/workspace/changelog') {
+          return json(await changelogRoute(request, env.DB, viewer, readBody));
         }
         const members = await accountLabels(env.DB);
         return json(await shelfRelayProducts(request, env.DB, viewer, members));

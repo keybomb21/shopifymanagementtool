@@ -3,10 +3,13 @@ const activity = {
   resubmitted: 'resubmitted a product for QA',
   approved: 'approved your product',
   rework: 'requested rework on your product',
-  cancelled: 'cancelled QA for your product'
+  cancelled: 'cancelled QA for your product',
+  changelog: 'published a changelog update'
 };
 
-export function openNotifications({ request, prepareProduct, openProduct }) {
+const cursorFor = item => item.createdAt + '.' + item.id;
+
+export function openNotifications({ request, prepareProduct, openProduct, prepareChangelog, openChangelog }) {
   const button = document.querySelector('#open-notifications');
   const badge = document.querySelector('#notification-unread');
   const dialog = document.querySelector('#notification-dialog');
@@ -49,7 +52,7 @@ export function openNotifications({ request, prepareProduct, openProduct }) {
       title.type = 'button';
       title.dataset.id = item.id;
       title.dataset.action = 'open';
-      title.textContent = item.productName;
+      title.textContent = item.title;
       const description = document.createElement('p');
       description.textContent = item.actorName + ' ' + activity[item.kind] + '.';
       const timestamp = document.createElement('time');
@@ -65,7 +68,7 @@ export function openNotifications({ request, prepareProduct, openProduct }) {
         mark.dataset.id = item.id;
         mark.dataset.action = 'read';
         mark.textContent = 'Mark read';
-        mark.setAttribute('aria-label', 'Mark notification for ' + item.productName + ' as read');
+        mark.setAttribute('aria-label', 'Mark notification for ' + item.title + ' as read');
         entry.append(mark);
       }
       return entry;
@@ -81,12 +84,12 @@ export function openNotifications({ request, prepareProduct, openProduct }) {
     if (loading || saving || (older && nextBefore === null)) return loading;
     error.hidden = true;
     const cursor = older ? nextBefore : null;
-    const query = cursor === null ? '' : '?before=' + cursor;
     loading = (async () => {
       try {
-        const data = await request('GET', undefined, query);
-        const tail = !older && data.nextBefore !== null && items.some(item => item.id === data.nextBefore)
-          ? items.filter(item => item.id < data.nextBefore) : [];
+        const data = await request('GET', undefined, cursor);
+        const boundary = !older && data.nextBefore !== null ?
+          items.findIndex(item => cursorFor(item) === data.nextBefore) : -1;
+        const tail = boundary >= 0 ? items.slice(boundary + 1) : [];
         const incoming = older ? [...items, ...data.items] : [...data.items, ...tail];
         const changed = !ready || unreadCount !== data.unreadCount || JSON.stringify(incoming) !== JSON.stringify(items);
         nextBefore = tail.length ? nextBefore : data.nextBefore;
@@ -117,11 +120,13 @@ export function openNotifications({ request, prepareProduct, openProduct }) {
       await loading;
       error.hidden = true;
       const { readAt } = await request('PATCH', change);
+      const [time, id] = (change.through ?? '').split('.').map(Number);
       items = items.map(item => {
-        if (item.readAt || (change.id ? item.id !== change.id : item.id > change.through)) return item;
-        return { ...item, readAt };
+        const included = change.id ? item.id === change.id :
+          item.createdAt < time || (item.createdAt === time && item.id <= id);
+        return included && !item.readAt ? { ...item, readAt } : item;
       });
-      unreadCount = change.id ? Math.max(0, unreadCount - 1) : 0;
+      unreadCount = change.id ? Math.max(0, unreadCount - 1) : items.filter(item => !item.readAt).length;
       render();
     } catch (failure) {
       error.textContent = failure.message;
@@ -141,7 +146,7 @@ export function openNotifications({ request, prepareProduct, openProduct }) {
   });
   close.addEventListener('click', () => dialog.close());
   readAll.addEventListener('click', () => {
-    if (items.length) markRead({ through: items[0].id });
+    if (items.length) markRead({ through: cursorFor(items[0]) });
   });
   loadMore.addEventListener('click', () => refresh({ older: true, announceError: true }));
   list.addEventListener('click', async event => {
@@ -156,9 +161,15 @@ export function openNotifications({ request, prepareProduct, openProduct }) {
     opening = true;
     control.disabled = true;
     try {
-      await prepareProduct(item.productId);
-      dialog.close();
-      openProduct(item.productId);
+      if (item.kind === 'changelog') {
+        const entry = await prepareChangelog(item.entryId);
+        dialog.close();
+        openChangelog(entry);
+      } else {
+        await prepareProduct(item.productId);
+        dialog.close();
+        openProduct(item.productId);
+      }
       if (!item.readAt) markRead({ id: item.id });
     } catch (failure) {
       error.textContent = failure.message;
