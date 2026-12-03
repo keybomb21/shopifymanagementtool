@@ -1,0 +1,11 @@
+{
+  "name": "shopify-product-checklist-webflow",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "vite": "6.4.6"
+  }
+}
