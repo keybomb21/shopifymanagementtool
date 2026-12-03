@@ -764,9 +764,14 @@ What’s included (if applicable):</pre>
   </dialog>
 
   <dialog class="accounts-dialog" id="accounts-dialog" aria-labelledby="accounts-heading">
-    <h2 id="accounts-heading">Team settings</h2>
-    <section class="account-section" aria-labelledby="invite-member-heading">
-      <h3 id="invite-member-heading">Invite a team member</h3>
+    <header class="team-settings-header">
+      <img src="/shelfrelay.svg" width="44" height="44" alt="" class="team-settings-logo">
+      <div><span class="team-settings-eyebrow">ShelfRelay · Administration</span><h2 id="accounts-heading">Team settings</h2><p>Manage your team, access and workspace imports.</p></div>
+      <form method="dialog" class="team-header-close"><button type="submit" class="button" aria-label="Close team settings"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+    </header>
+    <div class="team-settings-body">
+    <section class="account-section team-invite-section" aria-labelledby="invite-member-heading">
+      <div class="team-section-heading"><span class="team-section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21H3v-3a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5zM9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM19 7v6m-3-3h6"/></svg></span><div><h3 id="invite-member-heading">Invite a team member</h3><p>Choose the roles and create a private invitation link.</p></div></div>
       <form class="account-form" id="new-account-invite">
         <label class="field-label">Name<input class="field-control" name="name" required maxlength="80"></label>
         <label class="field-label">Email address<input class="field-control" name="email" type="email" required maxlength="254"></label>
@@ -784,12 +789,12 @@ What’s included (if applicable):</pre>
       </div>
     </section>
     <section class="account-section" aria-labelledby="account-roster-heading">
-      <h3 id="account-roster-heading">Members and invitations</h3>
-      <p class="account-reset-guidance">When a member requests a password change, generate a temporary password or email them a reset link.</p>
+      <div class="team-section-heading"><span class="team-section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21H3v-3a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5zM9.5 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM17 3a4 4 0 0 1 0 8m1 3a5 5 0 0 1 3 5v2"/></svg></span><div><h3 id="account-roster-heading">Members and invitations</h3><p class="account-reset-guidance">Generate a temporary password or email a reset link when a member needs access.</p></div></div>
+      <div id="team-member-summary" class="team-member-summary" aria-label="Team membership summary"></div>
       <ul class="account-roster" id="account-roster"></ul>
     </section>
-    <section class="account-section" aria-labelledby="account-import-heading">
-      <h3 id="account-import-heading">Bring over existing products</h3>
+    <section class="account-section team-import-section" aria-labelledby="account-import-heading">
+      <div class="team-section-heading"><span class="team-section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4m-9 4v10M7.5 5l9 4"/></svg></span><div><h3 id="account-import-heading">Bring over existing products</h3><p>Import records from a previous workspace or this browser.</p></div></div>
       <form class="account-form" id="account-import">
         <label class="field-label">Previous shared workspace link
           <input class="field-control" name="link" type="url" placeholder="Paste the shared workspace link" required>
@@ -800,9 +805,12 @@ What’s included (if applicable):</pre>
         </div>
       </form>
     </section>
-    <p class="dialog-error" id="account-admin-error" role="alert" hidden></p>
-    <p class="share-feedback" id="account-admin-feedback" role="status"></p>
-    <form class="dialog-actions" method="dialog"><button type="submit">Close</button></form>
+    </div>
+    <footer class="team-settings-footer">
+      <div class="team-feedback"><p class="dialog-error" id="account-admin-error" role="alert" hidden></p>
+      <p class="share-feedback" id="account-admin-feedback" role="status"></p></div>
+      <form class="dialog-actions" method="dialog"><button type="submit" class="button">Close</button></form>
+    </footer>
   </dialog>
 
   <dialog id="temporary-password-dialog" aria-labelledby="temporary-password-title">

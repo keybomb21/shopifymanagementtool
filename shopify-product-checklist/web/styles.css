@@ -1536,3 +1536,83 @@ dialog::backdrop{backdrop-filter:none}
   .brand .brand-name {font-size:1.08rem}
   .account-gate .account-brand {font-size:1.45rem}
 }
+
+/* Team settings: a light, branded administration panel with member cards. */
+#accounts-dialog{width:min(720px,calc(100% - 28px));max-height:calc(100dvh - 32px);padding:0;border-radius:16px;background:var(--paper);overflow:auto;overscroll-behavior:contain}
+.team-settings-header{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:12px;padding:20px 24px;background:var(--paper);border-bottom:1px solid var(--line)}
+.team-settings-logo{width:44px;height:44px;flex:none}
+.team-settings-header>div{flex:1;min-width:0}
+.team-settings-eyebrow{font-size:.68rem;font-weight:700;color:var(--green);letter-spacing:.065em;text-transform:uppercase}
+#accounts-dialog .team-settings-header h2{font-size:1.4rem;letter-spacing:-.035em;margin:4px 0}
+#accounts-dialog .team-settings-header p{font-size:.8rem;margin:0}
+.team-header-close{align-self:flex-start;flex:none}
+.team-header-close .button{width:34px;min-height:34px;padding:7px;display:grid;place-items:center}
+.team-header-close svg{width:17px;height:17px}
+.team-settings-body{padding:20px 24px;display:grid;gap:22px}
+#accounts-dialog .account-section{border:0;margin:0;padding:0;min-width:0}
+.team-section-heading{display:flex;align-items:flex-start;gap:11px;margin-bottom:14px}
+.team-section-icon{width:38px;height:38px;border-radius:10px;background:#e7f0e5;color:var(--green);display:grid;place-items:center;flex:none}
+.team-section-icon svg{width:21px;height:21px}
+.team-section-heading>div{min-width:0}
+#accounts-dialog .team-section-heading h3{font-size:1.05rem;margin:0 0 3px;letter-spacing:-.015em}
+#accounts-dialog .team-section-heading p{margin:0;font-size:.82rem;line-height:1.5}
+#accounts-dialog .team-invite-section,#accounts-dialog .team-import-section{padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+#new-account-invite{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#new-account-invite>fieldset,#new-account-invite>button{grid-column:1/-1}
+#accounts-dialog .field-label{margin:0;min-width:0;font-size:.82rem}
+#accounts-dialog .field-control{min-width:0;width:100%;font-size:.875rem}
+#accounts-dialog .role-checkboxes{min-width:0;border-color:var(--line);background:var(--paper);padding:10px 12px 12px;margin:0;gap:6px}
+#accounts-dialog .role-checkboxes legend{font-size:.8rem;font-weight:700;color:var(--ink);padding:0 6px;max-width:100%;overflow-wrap:anywhere}
+#accounts-dialog .role-checkboxes legend svg{width:15px;height:15px;vertical-align:-3px;margin-right:6px;color:var(--green)}
+#accounts-dialog .role-checkboxes label{font-size:.83rem;line-height:1.4;min-height:30px;padding:3px 5px;cursor:pointer;border-radius:5px}
+#accounts-dialog .role-checkboxes label:hover{background:var(--mist)}
+#accounts-dialog .role-checkboxes input{width:15px;height:15px;flex:none;margin:0;accent-color:var(--green)}
+.team-member-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.team-member-summary:empty{display:none}
+.team-member-summary>div{display:grid;gap:3px;padding:11px 13px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.team-member-summary strong{font-size:1.3rem;color:var(--forest);font-variant-numeric:tabular-nums}
+.team-member-summary span{font-size:.72rem;color:var(--muted)}
+#accounts-dialog .account-roster{margin:0;gap:12px}
+#accounts-dialog .team-member-card{display:grid;gap:12px;padding:15px;border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 5px #163b2c08;background:var(--paper);min-width:0}
+.team-member-header{display:flex;align-items:flex-start;gap:11px;min-width:0}
+.team-member-avatar{width:40px;height:40px;border-radius:50%;background:#dceee1;color:var(--forest);display:grid;place-items:center;font-weight:750;font-size:.9rem;flex:none}
+.team-member-identity{flex:1;min-width:0;display:grid;gap:4px}
+.team-member-identity strong{font-size:1rem;line-height:1.3;overflow-wrap:anywhere}
+.team-member-email{color:var(--muted);font-size:.8rem;overflow-wrap:anywhere}
+.team-member-roles{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
+.team-role-tag{font-size:.68rem;line-height:1.4;padding:3px 7px;border-radius:5px;background:#f1f3ef;color:#4e5d54;overflow-wrap:anywhere}
+.team-member-status{display:inline-flex;align-items:center;gap:5px;font-size:.73rem;font-weight:700;padding:4px 8px;border-radius:999px;white-space:nowrap;background:#f0f1ee;color:#57635a;flex:none}
+.team-member-status::before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%;flex:none}
+.team-member-status[data-status=active]{background:#e1f1e5;color:#27613f}
+.team-member-status[data-status=disabled]{background:#f7ecdf;color:#825b2d}
+.team-member-status[data-status=invited]{background:#e9edf7;color:#4d628e}
+#accounts-dialog .account-buttons{gap:8px}
+#accounts-dialog .account-buttons .role-checkboxes{flex:1 1 100%;width:100%;margin-top:3px;background:var(--surface)}
+#accounts-dialog .account-buttons .button{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:.8rem;min-height:36px}
+#accounts-dialog .account-buttons .button svg{width:15px;height:15px;flex:none}
+#accounts-dialog .team-disable{color:#873a3d;border-color:#e0c9c9}
+#accounts-dialog .team-disable:hover{background:#fff1f2}
+#accounts-dialog .team-restore{color:var(--green)}
+#accounts-dialog .account-reset-feedback{margin:0;font-size:.8rem}
+#accounts-dialog .team-empty{padding:16px;border:1px dashed var(--line);border-radius:8px;color:var(--muted);font-size:.85rem}
+#accounts-dialog #account-link-panel{border-top:1px solid var(--line);padding-top:12px}
+#accounts-dialog #account-link-panel p{margin:0;font-size:.8rem}
+.team-settings-footer{position:sticky;bottom:0;z-index:3;background:var(--paper);padding:13px 24px;display:flex;align-items:center;gap:12px;border-top:1px solid var(--line)}
+.team-feedback{flex:1;min-width:0}
+#accounts-dialog .team-feedback p{margin:0;font-size:.8rem}
+#accounts-dialog .team-feedback p:empty{display:none}
+.team-settings-footer .dialog-actions{margin:0;flex:none}
+@media(max-width:540px){
+ #accounts-dialog{width:calc(100% - 16px);max-height:calc(100dvh - 16px);border-radius:12px}
+ .team-settings-header{padding:14px;gap:9px}
+ .team-settings-body{padding:14px;gap:18px}
+ .team-settings-footer{padding:12px 14px}
+ #new-account-invite{grid-template-columns:1fr}
+ #accounts-dialog .team-member-card{padding:12px}
+ .team-member-header{flex-wrap:wrap;gap:8px}
+ .team-member-identity{flex:1 1 calc(100% - 52px)}
+ .team-member-status{margin-left:48px}
+ .team-member-summary>div{padding:9px}
+ #accounts-dialog .account-buttons .button{max-width:100%;white-space:normal;text-align:left}
+}
+@media(prefers-reduced-motion:no-preference){#accounts-dialog .team-member-card{transition:border-color 160ms ease-out}#accounts-dialog .team-member-card:hover{border-color:#a8bfae}}

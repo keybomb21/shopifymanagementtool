@@ -272,6 +272,25 @@ function connectTemporaryPasswordDialog() {
   };
 }
 
+// Decorative icons are local SVGs; button labels remain accessible.
+function teamIcon(name) {
+  const paths = {
+    mail:'M3 5h18v14H3z M3 6l9 7 9-7',
+    key:'M15.5 3a5.5 5.5 0 0 0-4.8 8.2L3 19v2h4v-3h3v-3l3.1-3.1A5.5 5.5 0 1 0 15.5 3z M16 8h.01',
+    check:'M5 12l4 4L19 6',
+    disable:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M6 6l12 12',
+    restore:'M3 11a9 9 0 1 1 3 7 M3 4v7h7',
+    close:'M6 6l12 12 M18 6L6 18',
+    layers:'M12 3l9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5'
+  };
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+  const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[name]);svg.append(path);return svg;
+}
+function teamButtonLabel(button,label,icon) {
+  button.replaceChildren(teamIcon(icon),document.createTextNode(label));
+}
+
 function connectAdminPanel({ readBrowserProducts, onImport }) {
   const dialog = select('#accounts-dialog');
   const members = select('#account-roster');
@@ -301,12 +320,22 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
     const list = [];
     for (const member of [...accounts, ...invites]) {
       const row = document.createElement('li');
+      row.className = 'team-member-card';
+      const header = document.createElement('div');header.className='team-member-header';
+      const avatar = document.createElement('span');avatar.className='team-member-avatar';avatar.setAttribute('aria-hidden','true');
+      avatar.textContent=String(member.name || member.email || '?').trim().split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]?.toUpperCase() || '').join('') || '?';
+      const identity=document.createElement('div');identity.className='team-member-identity';
       const name = document.createElement('strong');
       name.textContent = member.name;
-      const detail = document.createElement('span');
+      const detail = document.createElement('span');detail.className='team-member-email';detail.textContent=member.email;
+      const roleList=document.createElement('div');roleList.className='team-member-roles';
+      for(const role of (member.roles ?? [member.role])) {
+        const tag=document.createElement('span');tag.className='team-role-tag';tag.textContent=roles[role] ?? role;roleList.append(tag);
+      }
+      identity.append(name,detail,roleList);
       const status = member.id ? member.active ? 'Active' : 'Disabled' : 'Invited';
-      detail.textContent = `${member.email} · ${(member.roles ?? [member.role]).map(role => roles[role]).join(', ')} · ${status}`;
-      row.append(name, detail);
+      const badge=document.createElement('span');badge.className='team-member-status';badge.dataset.status=status.toLowerCase();badge.textContent=status;
+      header.append(avatar,identity,badge);row.append(header);
       const actions = document.createElement('div');
       actions.className = 'account-buttons';
       if (member.active) {
@@ -314,7 +343,7 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
         const resetFeedback = document.createElement('p');
         reset.type = 'button';
         reset.className = 'button';
-        reset.textContent = 'Email reset link';
+        teamButtonLabel(reset,'Email reset link','mail');
         reset.setAttribute('aria-label', `Email reset link to ${member.name}`);
         resetFeedback.className = 'account-reset-feedback';
         resetFeedback.setAttribute('role', 'status');
@@ -338,7 +367,7 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
           const temporary = document.createElement('button');
           temporary.type = 'button';
           temporary.className = 'button';
-          temporary.textContent = 'Temporary password';
+          teamButtonLabel(temporary,'Temporary password','key');
           temporary.setAttribute('aria-label', `Temporary password for ${member.name}`);
           temporary.setAttribute('aria-haspopup', 'dialog');
           temporary.addEventListener('click', () => openTemporaryPassword(member));
@@ -357,7 +386,7 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
         const role = document.createElement('fieldset');
         role.className = 'role-checkboxes';
         const legend = document.createElement('legend');
-        legend.textContent = 'Roles for ' + member.name;
+        legend.append(teamIcon('layers'),document.createTextNode('Roles for ' + member.name));
         role.append(legend);
         for (const [value, label] of Object.entries(roles)) {
           const wrapper = document.createElement('label');
@@ -373,16 +402,19 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
           await renderMembers();
           showMessage(feedback, 'Access updated.');
         });
-        button.textContent = 'Save roles';
+        button.classList.add('button-primary');
+        teamButtonLabel(button,'Save roles','check');
         button.addEventListener('click', () => setAccess(button, Boolean(member.active)));
         const access = document.createElement('button');
         access.type = 'button';
         access.className = 'button';
-        access.textContent = member.active ? 'Disable access' : 'Restore access';
+        access.classList.add(member.active?'team-disable':'team-restore');
+        teamButtonLabel(access,member.active?'Disable access':'Restore access',member.active?'disable':'restore');
         access.addEventListener('click', () => setAccess(access, !member.active));
         actions.append(role, button, access);
       } else {
-        button.textContent = 'Cancel invitation';
+        button.classList.add('team-disable');
+        teamButtonLabel(button,'Cancel invitation','close');
         button.addEventListener('click', () => run(button, async () => {
           await requestAccount('/api/admin/members', 'PATCH', { action: 'cancel-invite', email: member.email });
           link.value = '';
@@ -396,12 +428,19 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
       list.push(row);
     }
     members.replaceChildren(...list);
+    const summary=select('#team-member-summary');
+    summary.replaceChildren();
+    for(const [label,value] of [['Active members',accounts.filter(member=>member.active).length],['Disabled',accounts.filter(member=>!member.active).length],['Invitations',invites.length]]) {
+      const stat=document.createElement('div');const number=document.createElement('strong');number.textContent=String(value);const text=document.createElement('span');text.textContent=label;stat.append(number,text);summary.append(stat);
+    }
+    if(!list.length){const empty=document.createElement('li');empty.className='team-empty';empty.textContent='No members or pending invitations.';members.append(empty);}
   }
 
   manage.addEventListener('click', () => {
     linkPanel.hidden = true;
     link.value = '';
-    members.replaceChildren();
+    const loading=document.createElement('li');loading.className='team-empty';loading.textContent='Loading members…';members.replaceChildren(loading);
+    select('#team-member-summary').replaceChildren();
     dialog.showModal();
     run(manage, renderMembers);
   });
