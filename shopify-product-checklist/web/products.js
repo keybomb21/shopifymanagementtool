@@ -26,8 +26,52 @@ export const sections = [
   }
 ];
 
-const itemIds = new Set(sections.flatMap(section => section.items.map(([id]) => id)));
-export const total = itemIds.size;
+const furnitureSpecs = {
+  id: 'furniture-specs',
+  title: 'Furniture specifications',
+  icon: 'clipboard',
+  items: [
+    ['dimensions', 'Product dimensions', 'Confirm the dimensions, their order and units.'],
+    ['package-size', 'Package dimensions', 'Check the carton dimensions for each component.'],
+    ['seating', 'Seating capacity', 'Confirm how many people can sit comfortably. Mark this not applicable for items such as side tables.']
+  ]
+};
+const clearanceDetails = {
+  id: 'clearance-details',
+  title: 'Clearance details',
+  icon: 'clipboard',
+  items: [
+    ['condition', 'Product condition', 'Check the condition notes and any photos of imperfections.'],
+    ['pickup', 'Pickup details', 'Confirm the pickup location and any restrictions.']
+  ]
+};
+
+export const templates = {
+  standard: { name: 'Standard', sections },
+  outdoor: { name: 'Outdoor furniture', sections: [...sections, furnitureSpecs] },
+  clearance: { name: 'Clearance furniture', sections: [...sections, clearanceDetails] }
+};
+export const allSections = [...sections, furnitureSpecs, clearanceDetails];
+const itemIds = new Set(allSections.flatMap(section => section.items.map(([id]) => id)));
+
+export function checklistProgress(product, qa = false) {
+  const items = templates[product.template]?.sections.flatMap(section => section.items) ?? sections.flatMap(section => section.items);
+  const checked = new Set(qa ? product.qaChecked : product.checked);
+  const skipped = new Set(qa ? product.qaNotApplicable : product.notApplicable);
+  const missing = items.filter(([id]) => !checked.has(id) && !skipped.has(id));
+  const applicable = items.length - items.filter(([id]) => skipped.has(id)).length;
+  return { applicable, checked: applicable - missing.length, missing, complete: !missing.length };
+}
+
+export function normaliseShopifyUrl(value) {
+  if (typeof value !== 'string' || value.length > 2048) return '';
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+  } catch {
+    return '';
+  }
+}
 
 export const shopifyLabels = { active: 'Active', draft: 'Draft', unlisted: 'Unlisted', archived: 'Archived' };
 export const qaLabels = { pending: 'Pending review', approved: 'Approved', rework: 'Rework', cancelled: 'Cancelled' };
@@ -38,6 +82,13 @@ export const storeLabels = {
   'overstock-furnitures': 'Overstock Furnitures'
 };
 export const noteLimit = 2000;
+export const skuLimit = 1024;
+
+export function isProductUploader(product, viewer, labels) {
+  const legacyName = ['romelie', 'stan', 'mikey'].includes(product.uploader) ? teamLabels[product.uploader] : '';
+  return Boolean(viewer && (product.uploader === viewer.id ||
+    (legacyName && (labels[viewer.id] ?? viewer.name)?.trim().toLowerCase() === legacyName.toLowerCase())));
+}
 
 export function validProductId(id) {
   return typeof id === 'string' && /^[a-zA-Z0-9.-]{1,80}$/.test(id);
@@ -50,19 +101,46 @@ function normaliseChecks(items) {
 export function normaliseProduct(product, labels = teamLabels) {
   if (!product || !validProductId(product.id) || typeof product.name !== 'string') return null;
 
+  const checked = normaliseChecks(product.checked);
+  const qaChecked = normaliseChecks(product.qaChecked);
+  const qaRevision = Number.isSafeInteger(product.qaRevision) && product.qaRevision >= 0 ? product.qaRevision : 0;
+  const person = value => Object.hasOwn(labels, value) ? value : '';
+  const history = Array.isArray(product.qaHistory) ? product.qaHistory
+    .filter(entry => entry && (entry.type === 'resubmit' || Object.hasOwn(qaLabels, entry.status)))
+    .map(entry => ({
+      type: entry.type === 'resubmit' ? 'resubmit' : 'review',
+      status: entry.type === 'resubmit' ? 'pending' : entry.status,
+      actor: person(entry.actor),
+      at: Number.isSafeInteger(entry.at) && entry.at > 0 && entry.at <= 8.64e15 ? entry.at : 0,
+      comment: typeof entry.comment === 'string' ? entry.comment.slice(0, noteLimit) : ''
+    })) : [];
+  const status = Object.hasOwn(qaLabels, product.qaStatus) ? product.qaStatus : 'pending';
+  const comment = typeof product.qaComment === 'string' ? product.qaComment.slice(0, noteLimit) : '';
+  if (!Array.isArray(product.qaHistory) && qaRevision) {
+    history.push({ type: 'review', status, actor: person(product.qaReviewer || product.qaCheckedBy), at: 0, comment });
+  }
+
   return {
     id: product.id,
     name: product.name.slice(0, 160),
     uploader: Object.hasOwn(labels, product.uploader) ? product.uploader : '',
     store: typeof product.store === 'string' && Object.hasOwn(storeLabels, product.store) ? product.store : '',
     shopifyStatus: Object.hasOwn(shopifyLabels, product.shopifyStatus) ? product.shopifyStatus : '',
-    checked: normaliseChecks(product.checked),
-    qaChecked: normaliseChecks(product.qaChecked),
+    sku: typeof product.sku === 'string' ? product.sku.slice(0, skuLimit).trim() : '',
+    shopifyUrl: normaliseShopifyUrl(product.shopifyUrl),
+    shopifyHandle: typeof product.shopifyHandle === 'string' ? product.shopifyHandle.slice(0, 255) : '',
+    template: Object.hasOwn(templates, product.template) ? product.template : 'standard',
+    checked,
+    notApplicable: normaliseChecks(product.notApplicable).filter(id => !checked.includes(id)),
+    qaChecked,
+    qaNotApplicable: normaliseChecks(product.qaNotApplicable).filter(id => !qaChecked.includes(id)),
+    qaAssignee: person(product.qaAssignee),
+    qaHistory: history,
     qaCheckedBy: Object.hasOwn(labels, product.qaCheckedBy) ? product.qaCheckedBy : '',
-    qaStatus: Object.hasOwn(qaLabels, product.qaStatus) ? product.qaStatus : 'pending',
-    qaComment: typeof product.qaComment === 'string' ? product.qaComment.slice(0, noteLimit) : '',
+    qaStatus: status,
+    qaComment: comment,
     qaReviewer: Object.hasOwn(labels, product.qaReviewer) ? product.qaReviewer : '',
-    qaRevision: Number.isSafeInteger(product.qaRevision) && product.qaRevision >= 0 ? product.qaRevision : 0
+    qaRevision
   };
 }
 
@@ -92,23 +170,74 @@ export function changeProduct(product, action, labels = teamLabels) {
     case 'store':
       if (typeof action.value !== 'string' || (action.value !== '' && !Object.hasOwn(storeLabels, action.value))) break;
       return { ...product, store: action.value };
+    case 'sku':
+      if (typeof action.value !== 'string' || action.value.length > skuLimit) break;
+      return { ...product, sku: action.value.trim() };
+    case 'shopify-url': {
+      if (typeof action.value !== 'string') break;
+      const shopifyUrl = normaliseShopifyUrl(action.value);
+      if (action.value.trim() && !shopifyUrl) throw new ProductError('Enter a full Shopify product link starting with https://.');
+      return { ...product, shopifyUrl };
+    }
+    case 'template':
+      if (!Object.hasOwn(templates, action.value)) break;
+      if (product.template === action.value) return product;
+      return { ...product, template: action.value, qaRevision: product.qaRevision + 1 };
+    case 'assign-qa':
+      if (action.value !== '' && !Object.hasOwn(labels, action.value)) break;
+      return { ...product, qaAssignee: action.value };
+    case 'resubmit':
+      if (action.revision !== product.qaRevision || product.qaStatus !== 'rework') {
+        throw new ProductError('This product review changed. Refresh the workspace and try again.', 409);
+      }
+      return {
+        ...product,
+        qaStatus: 'pending',
+        qaChecked: [],
+        qaNotApplicable: [],
+        qaCheckedBy: '',
+        qaReviewer: '',
+        qaRevision: product.qaRevision + 1,
+        qaHistory: [...product.qaHistory, { type: 'resubmit', status: 'pending', actor: action.actor ?? '', at: action.at ?? Date.now(), comment: '' }]
+      };
     case 'check': {
       if (!itemIds.has(action.item) || typeof action.checked !== 'boolean') break;
       const checked = new Set(product.checked);
       if (action.checked) checked.add(action.item);
       else checked.delete(action.item);
-      return { ...product, checked: [...checked] };
+      return {
+        ...product, checked: [...checked],
+        notApplicable: action.checked ? product.notApplicable.filter(id => id !== action.item) : product.notApplicable
+      };
     }
-    case 'review':
+    case 'skip': {
+      if (!itemIds.has(action.item) || typeof action.checked !== 'boolean') break;
+      const skipped = new Set(product.notApplicable);
+      if (action.checked) skipped.add(action.item);
+      else skipped.delete(action.item);
+      return {
+        ...product, notApplicable: [...skipped],
+        checked: action.checked ? product.checked.filter(id => id !== action.item) : product.checked
+      };
+    }
+    case 'review': {
       if (!Object.hasOwn(qaLabels, action.status) || typeof action.comment !== 'string' || action.comment.length > noteLimit) break;
       if (action.qaChecked !== undefined && (!Array.isArray(action.qaChecked) || action.qaChecked.some(id => !itemIds.has(id)))) break;
+      if (action.qaNotApplicable !== undefined && (!Array.isArray(action.qaNotApplicable) || action.qaNotApplicable.some(id => !itemIds.has(id)))) break;
       if (action.qaCheckedBy !== undefined && action.qaCheckedBy !== '' && !Object.hasOwn(labels, action.qaCheckedBy)) break;
       if (action.revision !== product.qaRevision) {
         throw new ProductError('This review was updated by someone else. Reopen it to see the latest decision.', 409);
       }
+      const qaChecked = action.qaChecked === undefined ? product.qaChecked : normaliseChecks(action.qaChecked);
+      const skipped = action.qaNotApplicable === undefined ? product.qaNotApplicable : normaliseChecks(action.qaNotApplicable);
       return {
         ...product,
-        qaChecked: action.qaChecked === undefined ? product.qaChecked : normaliseChecks(action.qaChecked),
+        qaChecked,
+        qaNotApplicable: skipped.filter(id => !qaChecked.includes(id)),
+        qaHistory: [...product.qaHistory, {
+          type: 'review', status: action.status, actor: action.authoredBy ?? action.reviewer ?? '',
+          at: action.at ?? Date.now(), comment: action.status === 'rework' ? action.comment.trim() : ''
+        }],
         qaCheckedBy: action.qaCheckedBy ?? product.qaCheckedBy,
         qaStatus: action.status,
         qaComment: action.status === 'rework' ? action.comment.trim() : product.qaComment,
@@ -117,6 +246,7 @@ export function changeProduct(product, action, labels = teamLabels) {
           : Object.hasOwn(labels, action.reviewer) ? action.reviewer : '',
         qaRevision: product.qaRevision + 1
       };
+    }
   }
   throw new ProductError('The product update is invalid.');
 }

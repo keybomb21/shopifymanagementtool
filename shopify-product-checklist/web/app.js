@@ -1,4 +1,6 @@
-import { changeProduct, newProduct, normaliseProduct, noteLimit, qaLabels, sections, shopifyLabels, storeLabels, teamLabels, total } from './products.js';
+import { allSections, changeProduct, checklistProgress, isProductUploader, newProduct, normaliseProduct, noteLimit,
+  qaLabels, shopifyLabels, storeLabels, teamLabels, templates } from './products.js';
+import { exportQaCsv, readProductCsv } from './csv.js';
 import { openAccountWorkspace } from './accounts.js';
 
 const accountMode = typeof __SHELFRELAY_ACCOUNTS__ !== 'undefined' && __SHELFRELAY_ACCOUNTS__;
@@ -19,13 +21,26 @@ const uploadQaAll = select('#upload-qa-all');
 const uploadQaOptions = select('#upload-qa-options');
 const allProductsButton = select('#all-products');
 const checklistHeading = select('#checklist-view-heading');
-const checklistItems = sections.flatMap(section => section.items);
 const infoButtonTemplate = select('#info-button-template');
 const uploadReworkDialog = select('#upload-rework-dialog');
 const nameInput = select('#product-name');
 const shopifyStatusSelect = select('#shopify-status');
 const uploaderSelect = select('#uploader');
 const storeSelect = select('#product-store');
+const skuInput = select('#product-sku');
+const shopifyUrlInput = select('#product-shopify-url');
+const shopifyListing = select('#open-shopify-listing');
+const templateSelect = select('#product-template-select');
+const assignQaSelect = select('#assign-qa');
+const reviewAssignee = select('#review-assignee');
+const assignmentFeedback = select('#review-assignment-feedback');
+const resubmit = select('#resubmit-qa');
+const csvImportButton = select('#open-csv-import');
+const csvExportButton = select('#export-qa-csv');
+const csvDialog = select('#csv-import-dialog');
+const csvStore = select('#csv-store');
+const csvSubmit = select('#csv-submit');
+const csvClose = select('#csv-close');
 const filter = select('#unchecked-only');
 const saveStatus = select('#save-status');
 const progressNumber = select('#progress-number');
@@ -85,6 +100,7 @@ let pendingCreateToken = '';
 let pendingDeleteId;
 let reviewing = null;
 let qaDraft = new Set();
+let qaSkipped = new Set();
 let activeView = 'checklist';
 let showingProduct = false;
 let qaFilter = 'all';
@@ -96,7 +112,6 @@ let updateQueue = Promise.resolve();
 const sharedWorkspace = () => accountMode || Boolean(workspaceToken);
 let state = sharedWorkspace() ? { products: [], activeId: null } : loadPersonal();
 
-progressTrack.max = total;
 reviewNote.maxLength = noteLimit;
 for (const [value, label] of Object.entries(qaLabels)) reviewStatus.add(new Option(label, value));
 uploaderSelect.add(new Option('Select uploader', ''));
@@ -106,7 +121,11 @@ for (const [id, name] of Object.entries(teamLabels)) {
   checkedBySelect.add(new Option(name, id));
   select('#qa-uploaders').append(new Option(name, id));
 }
-for (const [id, name] of Object.entries(storeLabels)) storeSelect.add(new Option(name, id));
+for (const [id, name] of Object.entries(storeLabels)) {
+  storeSelect.add(new Option(name, id));
+  csvStore.add(new Option(name, id));
+}
+for (const [id, template] of Object.entries(templates)) templateSelect.add(new Option(template.name, id));
 for (const [field, labels] of [
   ['#upload-filter-store', storeLabels],
   ['#upload-filter-shopify', shopifyLabels],
@@ -172,8 +191,9 @@ function updateProductLink(button, product) {
   const name = displayName(product);
   button.querySelector('.product-initial').textContent = [...name][0].toUpperCase();
   button.querySelector('.product-link-name').textContent = name;
-  button.querySelector('.product-link-progress').textContent = product.checked.length + ' of ' + total + ' checked';
-  button.classList.toggle('done', product.checked.length === total);
+  const progress = checklistProgress(product);
+  button.querySelector('.product-link-progress').textContent = progress.checked + ' of ' + progress.applicable + ' checked';
+  button.classList.toggle('done', progress.complete);
   if (product.id === state.activeId) button.setAttribute('aria-current', 'true');
   else button.removeAttribute('aria-current');
 }
@@ -204,7 +224,7 @@ function openProduct(id, focus = false) {
 }
 
 function createChecklist(container, prefix, onChange) {
-  return sections.map(section => {
+  return allSections.map(section => {
     const group = select('#group-template').content.firstElementChild.cloneNode(true);
     const heading = group.querySelector('h3');
     heading.id = prefix + section.id + '-heading';
@@ -225,7 +245,11 @@ function createChecklist(container, prefix, onChange) {
       tipElement.textContent = tip;
       box.setAttribute('aria-labelledby', titleElement.id);
       box.setAttribute('aria-describedby', tipElement.id);
-      box.addEventListener('change', () => onChange(id, box));
+      const skip = row.querySelector('.skip-check');
+      skip.hidden = !accountMode;
+      skip.setAttribute('aria-label', 'Not applicable for ' + title);
+      box.addEventListener('change', () => onChange('check', id, box, box.checked));
+      skip.addEventListener('click', () => onChange('skip', id, skip, skip.getAttribute('aria-pressed') === 'false'));
       if (id === 'description') {
         const info = infoButtonTemplate.content.firstElementChild.cloneNode(true);
         info.classList.add('description-info');
@@ -238,19 +262,18 @@ function createChecklist(container, prefix, onChange) {
         row.append(info);
       }
       itemContainer.append(row);
-      return { id, row, box };
+      return { id, row, box, skip };
     });
     container.append(group);
-    return { group, rows, count: group.querySelector('.group-count') };
+    return { sectionId: section.id, group, rows, count: group.querySelector('.group-count') };
   });
 }
 
-const groupViews = createChecklist(groups, '', async (id, box) => {
-  const checked = box.checked;
+const groupViews = createChecklist(groups, '', async (type, id, control, checked) => {
   const productId = state.activeId;
-  box.disabled = true;
+  control.disabled = true;
   try {
-    await commit({ type: 'check', id: productId, item: id, checked });
+    await commit({ type, id: productId, item: id, checked });
     if (filter.checked && checked && productId === state.activeId) {
       const next = groups.querySelector('.group:not([hidden]) .check-row:not([hidden]) input:not(:disabled)');
       (next ?? filter).focus();
@@ -259,46 +282,87 @@ const groupViews = createChecklist(groups, '', async (id, box) => {
     renderChecklist();
     setSaveStatus(error.message, { error: true });
   } finally {
-    box.disabled = false;
+    control.disabled = false;
   }
 });
 
-const qaGroupViews = createChecklist(qaChecklist, 'qa-', (id, box) => {
-  if (box.checked) qaDraft.add(id);
-  else qaDraft.delete(id);
+const qaGroupViews = createChecklist(qaChecklist, 'qa-', (type, id, control, selected) => {
+  const [chosen, alternative] = type === 'check' ? [qaDraft, qaSkipped] : [qaSkipped, qaDraft];
+  if (selected) {
+    chosen.add(id);
+    alternative.delete(id);
+  } else {
+    chosen.delete(id);
+  }
   renderQAChecklist();
 });
 
-function renderCheckGroups(views, checked, showUnchecked = false) {
-  for (const { group, rows, count } of views) {
+function renderCheckGroups(views, product, qa, showUnchecked = false) {
+  const activeSections = new Set(templates[product.template].sections.map(section => section.id));
+  const checked = new Set(qa ? product.qaChecked : product.checked);
+  const skipped = new Set(qa ? product.qaNotApplicable : product.notApplicable);
+  for (const { sectionId, group, rows, count } of views) {
     let groupChecked = 0;
-    for (const { id, row, box } of rows) {
+    let applicable = 0;
+    for (const { id, row, box, skip } of rows) {
+      const notApplicable = skipped.has(id);
       box.checked = checked.has(id);
+      skip.setAttribute('aria-pressed', String(notApplicable));
       row.classList.toggle('checked', box.checked);
-      row.hidden = showUnchecked && box.checked;
+      row.classList.toggle('skipped', notApplicable);
+      row.hidden = showUnchecked && (box.checked || notApplicable);
+      applicable += Number(!notApplicable);
       groupChecked += Number(box.checked);
     }
-    count.textContent = groupChecked + ' / ' + rows.length;
-    count.classList.toggle('done', groupChecked === rows.length);
-    group.hidden = showUnchecked && groupChecked === rows.length;
+    count.textContent = groupChecked + ' / ' + applicable;
+    count.classList.toggle('done', groupChecked === applicable);
+    group.hidden = !activeSections.has(sectionId) || (showUnchecked && groupChecked === applicable);
   }
 }
 
 function renderQAChecklist() {
-  renderCheckGroups(qaGroupViews, qaDraft);
-  qaChecklistProgress.textContent = qaDraft.size + ' of ' + total + ' checked';
-  qaChecklistProgress.classList.toggle('done', qaDraft.size === total);
+  const product = { ...reviewing, qaChecked: qaDraft, qaNotApplicable: qaSkipped };
+  renderCheckGroups(qaGroupViews, product, true);
+  const progress = checklistProgress(product, true);
+  qaChecklistProgress.textContent = progress.checked + ' of ' + progress.applicable + ' checked';
+  qaChecklistProgress.classList.toggle('done', progress.complete);
+}
+
+function updateProgress(track, progress) {
+  track.max = Math.max(progress.applicable, 1);
+  track.value = progress.complete ? track.max : progress.checked;
 }
 
 function renderChecklist() {
-  const checked = new Set(currentProduct()?.checked);
+  const product = currentProduct();
+  if (!product) return;
   const showUnchecked = filter.checked;
-  renderCheckGroups(groupViews, checked, showUnchecked);
-  const progressText = checked.size + ' / ' + total;
-  if (progressNumber.textContent !== progressText) progressNumber.textContent = progressText;
-  progressPill.textContent = Math.round(checked.size / total * 100) + '%';
-  progressTrack.value = checked.size;
-  completeMessage.hidden = !showUnchecked || checked.size !== total;
+  renderCheckGroups(groupViews, product, false, showUnchecked);
+  const progress = checklistProgress(product);
+  progressNumber.textContent = progress.checked + ' / ' + progress.applicable;
+  progressPill.textContent = (progress.complete ? 100 : Math.round(progress.checked / progress.applicable * 100)) + '%';
+  updateProgress(progressTrack, progress);
+  completeMessage.hidden = !showUnchecked || !progress.complete;
+}
+
+function renderHistory(container, product) {
+  container.hidden = !accountMode || !product.qaHistory.length;
+  const formatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  container.querySelector('ol').replaceChildren(...[...product.qaHistory].reverse().map(entry => {
+    const item = document.createElement('li');
+    const summary = document.createElement('strong');
+    const decision = entry.type === 'resubmit' ? 'Resubmitted for QA' : qaLabels[entry.status];
+    const person = teamLabels[entry.actor];
+    const time = entry.at ? formatter.format(entry.at) : 'Earlier review';
+    summary.textContent = [decision, person, time].filter(Boolean).join(' · ');
+    item.append(summary);
+    if (entry.comment) {
+      const comment = document.createElement('span');
+      comment.textContent = entry.comment;
+      item.append(comment);
+    }
+    return item;
+  }));
 }
 
 function renderActiveProduct({ preserveName = false } = {}) {
@@ -308,6 +372,18 @@ function renderActiveProduct({ preserveName = false } = {}) {
   shopifyStatusSelect.value = product.shopifyStatus;
   uploaderSelect.value = product.uploader;
   storeSelect.value = product.store;
+  if (accountMode) {
+    if (document.activeElement !== skuInput || !preserveName) skuInput.value = product.sku;
+    if (document.activeElement !== shopifyUrlInput || !preserveName) shopifyUrlInput.value = product.shopifyUrl;
+    templateSelect.value = product.template;
+    assignQaSelect.value = product.qaAssignee;
+    shopifyListing.hidden = !product.shopifyUrl;
+    if (product.shopifyUrl) shopifyListing.href = product.shopifyUrl;
+    else shopifyListing.removeAttribute('href');
+    resubmit.hidden = product.qaStatus !== 'rework' ||
+      (workspaceViewer?.role !== 'admin' && !isProductUploader(product, workspaceViewer, teamLabels));
+    renderHistory(select('#product-qa-history'), product);
+  }
   renderChecklist();
 }
 
@@ -327,6 +403,16 @@ function showView(view, productDetail = false) {
   else renderUploadTable();
 }
 
+function matchesProduct(product, query) {
+  return displayName(product).toLocaleLowerCase().includes(query) || product.sku.toLocaleLowerCase().includes(query);
+}
+
+function showRowSku(row, product) {
+  const sku = row.querySelector('.row-sku');
+  sku.hidden = !product.sku;
+  sku.textContent = product.sku;
+}
+
 function renderUploadTable() {
   const template = select('#upload-row-template');
   const focused = uploadRows.contains(document.activeElement) ? document.activeElement : null;
@@ -337,27 +423,27 @@ function renderUploadTable() {
   const query = search.trim().toLocaleLowerCase();
   const hasFilters = Boolean(query) || !allQaStatuses || [store, shopifyStatus, uploader, progress].some(value => value !== 'all');
   const matchingProducts = state.products.filter(product =>
-    displayName(product).toLocaleLowerCase().includes(query) &&
+    matchesProduct(product, query) &&
     (store === 'all' || product.store === store) &&
     (shopifyStatus === 'all' || product.shopifyStatus === shopifyStatus) &&
     (uploader === 'all' || product.uploader === uploader) &&
     selectedQaStatuses.includes(product.qaStatus) &&
-    (progress === 'all' || (product.checked.length === total ? 'complete' : 'incomplete') === progress)
+    (progress === 'all' || (checklistProgress(product).complete ? 'complete' : 'incomplete') === progress)
   );
   const rows = matchingProducts.map(product => {
     const row = template.content.firstElementChild.cloneNode(true);
     const name = displayName(product);
     const productLink = row.querySelector('.product-name-link');
     productLink.textContent = name;
+    showRowSku(row, product);
     productLink.dataset.id = product.id;
     row.querySelector('.upload-shopify').textContent = shopifyLabels[product.shopifyStatus] ?? 'Not set';
     row.querySelector('.upload-uploader').textContent = teamLabels[product.uploader] ?? 'Unassigned';
-    const checked = new Set(product.checked);
-    const missing = checklistItems.filter(([id]) => !checked.has(id)).map(([, title]) => title);
-    row.querySelector('.upload-progress-count').textContent = checked.size + ' of ' + total + ' checked';
+    const progress = checklistProgress(product);
+    const missing = progress.missing.map(([, title]) => title);
+    row.querySelector('.upload-progress-count').textContent = progress.checked + ' of ' + progress.applicable + ' checked';
     const track = row.querySelector('progress');
-    track.max = total;
-    track.value = checked.size;
+    updateProgress(track, progress);
     track.setAttribute('aria-label', 'Upload progress for ' + name);
     const missingCell = row.querySelector('.upload-missing');
     missingCell.textContent = missing.length ? missing.join(', ') : 'Completed';
@@ -408,7 +494,13 @@ function renderQA() {
   const scope = qaScope.value;
   const matched = named.filter(product => {
     if (scope === 'all') return true;
-    if (scope === 'my-uploads') return product.uploader === workspaceViewer?.id;
+    const uploaded = isProductUploader(product, workspaceViewer, teamLabels);
+    const assigned = product.qaStatus === 'pending' && product.qaAssignee === workspaceViewer?.id;
+    const rework = product.qaStatus === 'rework' && uploaded;
+    if (scope === 'my-queue') return assigned || rework;
+    if (scope === 'my-assigned') return assigned;
+    if (scope === 'my-rework') return rework;
+    if (scope === 'my-uploads') return uploaded;
     if (scope === 'my-reviews') return [product.qaReviewer, product.qaCheckedBy].includes(workspaceViewer?.id);
     return product.uploader === scope;
   });
@@ -421,25 +513,32 @@ function renderQA() {
 
   const query = qaSearch.value.trim().toLocaleLowerCase();
   const visible = matched.filter(product =>
-    (qaFilter === 'all' || product.qaStatus === qaFilter) && product.name.toLocaleLowerCase().includes(query));
+    (qaFilter === 'all' || product.qaStatus === qaFilter) && matchesProduct(product, query));
   const focused = qaRows.contains(document.activeElement) ? document.activeElement : null;
   const template = select('#qa-row-template');
   qaRows.replaceChildren(...visible.map(product => {
     const row = template.content.firstElementChild.cloneNode(true);
     const productLink = row.querySelector('.product-name-link');
     productLink.textContent = displayName(product);
+    showRowSku(row, product);
     productLink.dataset.id = product.id;
     productLink.dataset.action = 'product';
     row.querySelector('.qa-uploader').textContent = teamLabels[product.uploader] ?? '—';
     const reviewedBy = teamLabels[product.qaReviewer];
     const checkedBy = teamLabels[product.qaCheckedBy];
     const checkedByDetail = row.querySelector('.qa-checked-by');
-    row.querySelector('.qa-reviewed-by').textContent = reviewedBy ?? (checkedBy ? '' : '—');
+    const assigned = teamLabels[product.qaAssignee];
+    const assignment = row.querySelector('.qa-assigned-to');
+    assignment.hidden = !assigned;
+    assignment.textContent = assigned ? 'Assigned to ' + assigned : '';
+    row.querySelector('.qa-reviewed-by').textContent = reviewedBy ?? (checkedBy || assigned ? '' : '—');
     checkedByDetail.hidden = !checkedBy || checkedBy === reviewedBy;
     if (checkedBy) checkedByDetail.textContent = 'Checked by ' + checkedBy;
     row.querySelector('.qa-shopify').textContent = shopifyLabels[product.shopifyStatus] ?? '—';
-    row.querySelector('.upload-count').textContent = 'Upload ' + product.checked.length + ' / ' + total;
-    row.querySelector('.review-count').textContent = 'QA ' + product.qaChecked.length + ' / ' + total;
+    const uploadProgress = checklistProgress(product);
+    const qaProgress = checklistProgress(product, true);
+    row.querySelector('.upload-count').textContent = 'Upload ' + uploadProgress.checked + ' / ' + uploadProgress.applicable;
+    row.querySelector('.review-count').textContent = 'QA ' + qaProgress.checked + ' / ' + qaProgress.applicable;
     const badge = row.querySelector('.qa-badge');
     badge.textContent = qaLabels[product.qaStatus];
     badge.dataset.status = product.qaStatus;
@@ -511,7 +610,8 @@ function authPath(action) {
 function setViewer(viewer) {
   workspaceViewer = viewer ?? null;
   for (const option of qaScope.querySelectorAll('option[value^="my-"]')) {
-    option.disabled = option.hidden = !workspaceViewer;
+    const accountScope = ['my-queue', 'my-assigned', 'my-rework'].includes(option.value);
+    option.disabled = option.hidden = !workspaceViewer || (accountScope && !accountMode);
   }
   if (!workspaceViewer && qaScope.value.startsWith('my-')) qaScope.value = 'all';
 }
@@ -561,7 +661,20 @@ async function refreshWorkspace({ quiet = false } = {}) {
   try {
     const { products, viewer, roster: members, members: accounts } = await workspaceRequest(workspaceToken);
     if (sequence !== refreshSequence) return;
-    if (accountMode) addAccountLabels(accounts);
+    if (accountMode) {
+      addAccountLabels(accounts);
+      for (const field of [assignQaSelect, reviewAssignee]) {
+        const selected = field.value;
+        field.replaceChildren(new Option('Unassigned', ''), ...accounts.map(member => {
+          const option = new Option(member.name + (member.active ? '' : ' (inactive)'), member.id);
+          option.disabled = !member.active;
+          return option;
+        }));
+        field.value = selected;
+      }
+      csvImportButton.disabled = false;
+      csvExportButton.disabled = false;
+    }
     const changed = !workspaceReady || workspaceViewer?.id !== viewer?.id ||
       JSON.stringify(state.products) !== JSON.stringify(products);
     workspaceReady = true;
@@ -586,7 +699,7 @@ async function refreshWorkspace({ quiet = false } = {}) {
   }
 }
 
-async function commit(action, activeId) {
+async function commit(action, activeId, path = '/api/workspace', method = 'PATCH') {
   if (!sharedWorkspace()) {
     let products;
     if (action.type === 'add') products = [newProduct(action.id), ...state.products];
@@ -604,9 +717,10 @@ async function commit(action, activeId) {
   setSaveStatus('Saving to workspace', { busy: true });
   const task = updateQueue.then(async () => {
     try {
-      const { products } = await workspaceRequest(workspaceToken, 'PATCH', action);
-      replaceProducts(products, activeId);
+      const response = await workspaceRequest(workspaceToken, method, action, path);
+      replaceProducts(response.products, activeId);
       if (pendingChanges === 1) setSaveStatus(workspaceStatus());
+      return response;
     } catch (error) {
       showAccessGate(error);
       throw error;
@@ -614,7 +728,7 @@ async function commit(action, activeId) {
   });
   updateQueue = task.catch(() => {});
   try {
-    await task;
+    return await task;
   } finally {
     pendingChanges -= 1;
   }
@@ -711,7 +825,8 @@ async function saveSharedName() {
 
 nameInput.addEventListener('blur', saveSharedName);
 
-for (const [field, type] of [[shopifyStatusSelect, 'shopify'], [uploaderSelect, 'uploader'], [storeSelect, 'store']]) {
+for (const [field, type] of [[shopifyStatusSelect, 'shopify'], [uploaderSelect, 'uploader'], [storeSelect, 'store'],
+  [skuInput, 'sku'], [shopifyUrlInput, 'shopify-url'], [templateSelect, 'template'], [assignQaSelect, 'assign-qa']]) {
   field.addEventListener('change', async () => {
     try {
       await commit({ type, id: state.activeId, value: field.value });
@@ -721,6 +836,20 @@ for (const [field, type] of [[shopifyStatusSelect, 'shopify'], [uploaderSelect, 
     }
   });
 }
+
+resubmit.addEventListener('click', async () => {
+  const product = currentProduct();
+  resubmit.disabled = true;
+  try {
+    await commit({ type: 'resubmit', id: product.id, revision: product.qaRevision });
+    setSaveStatus('Resubmitted for QA');
+  } catch (error) {
+    setSaveStatus(error.message, { error: true });
+    refreshWorkspace({ quiet: true });
+  } finally {
+    resubmit.disabled = false;
+  }
+});
 
 filter.addEventListener('change', renderChecklist);
 
@@ -765,6 +894,11 @@ qaRows.addEventListener('click', event => {
   }
   reviewing = product;
   qaDraft = new Set(product.qaChecked);
+  qaSkipped = new Set(product.qaNotApplicable);
+  reviewAssignee.value = product.qaAssignee;
+  assignmentFeedback.textContent = '';
+  select('#review-assignment').hidden = !accountMode;
+  renderHistory(select('#review-qa-history'), product);
   select('#review-product').textContent = displayName(product);
   reviewStatus.value = product.qaStatus;
   checkedBySelect.value = accountMode ? workspaceViewer.id : product.qaCheckedBy || (product.qaRevision === 0 ? workspaceViewer?.id ?? '' : '');
@@ -782,6 +916,23 @@ function renderReviewFields() {
 }
 
 reviewStatus.addEventListener('change', renderReviewFields);
+reviewAssignee.addEventListener('change', async () => {
+  const id = reviewing.id;
+  const value = reviewAssignee.value;
+  reviewAssignee.disabled = true;
+  assignmentFeedback.textContent = 'Saving assignment…';
+  try {
+    await commit({ type: 'assign-qa', id, value });
+    if (reviewing?.id === id) assignmentFeedback.textContent = value ? 'QA reviewer assigned.' : 'QA assignment removed.';
+  } catch (error) {
+    if (reviewing?.id === id) {
+      assignmentFeedback.textContent = error.message;
+      reviewAssignee.value = state.products.find(product => product.id === id)?.qaAssignee ?? '';
+    }
+  } finally {
+    reviewAssignee.disabled = false;
+  }
+});
 
 reviewClose.addEventListener('click', () => reviewDialog.close());
 reviewDialog.addEventListener('cancel', event => {
@@ -798,6 +949,7 @@ select('#review-form').addEventListener('submit', async event => {
       revision: reviewing.qaRevision,
       status: reviewStatus.value,
       qaChecked: [...qaDraft],
+      qaNotApplicable: [...qaSkipped],
       qaCheckedBy: checkedBySelect.value,
       reviewer: checkedBySelect.value || reviewing.qaReviewer,
       comment: reviewNote.value
@@ -827,6 +979,50 @@ select('#copy-description-prompt').addEventListener('click', async () => {
     selection.addRange(range);
     descriptionPromptFeedback.textContent = 'Prompt selected. Use your copy shortcut to copy it.';
   }
+});
+
+csvImportButton.addEventListener('click', () => {
+  select('#csv-import-form').reset();
+  select('#csv-feedback').textContent = '';
+  select('#csv-error').hidden = true;
+  csvDialog.showModal();
+});
+
+csvClose.addEventListener('click', () => csvDialog.close());
+csvDialog.addEventListener('cancel', event => {
+  if (csvSubmit.disabled) event.preventDefault();
+});
+select('#csv-import-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const errorMessage = select('#csv-error');
+  const feedback = select('#csv-feedback');
+  const file = select('#csv-file').files[0];
+  if (!file) return;
+  csvSubmit.disabled = csvClose.disabled = true;
+  errorMessage.hidden = true;
+  feedback.textContent = 'Reading products…';
+  try {
+    const { products, skipped } = readProductCsv(await file.text());
+    const { imported, duplicates } = await commit({ store: csvStore.value, products }, undefined, '/api/workspace/import-csv', 'POST');
+    feedback.textContent = imported + ' imported. ' + duplicates + ' already in the workspace.' +
+      (skipped ? ' ' + skipped + ' skipped because they had no product title.' : '');
+    select('#csv-file').value = '';
+  } catch (error) {
+    feedback.textContent = '';
+    errorMessage.textContent = error.message;
+    errorMessage.hidden = false;
+  } finally {
+    csvSubmit.disabled = csvClose.disabled = false;
+  }
+});
+
+csvExportButton.addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([exportQaCsv(state.products, teamLabels)], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'shelfrelay-qa-' + new Date().toISOString().slice(0, 10) + '.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
 function workspaceUrl() {
@@ -1001,6 +1197,10 @@ if (accountMode) {
   document.title = 'ShelfRelay';
   select('.brand-name').textContent = 'ShelfRelay';
   shareButton.hidden = true;
+  select('#product-workflow-fields').hidden = false;
+  select('#product-workflow-actions').hidden = false;
+  csvImportButton.hidden = csvExportButton.hidden = false;
+  csvImportButton.disabled = csvExportButton.disabled = true;
   newButton.disabled = true;
   openAccountWorkspace({
     readBrowserProducts: () => loadPersonal().products,

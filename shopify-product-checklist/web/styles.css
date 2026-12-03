@@ -804,3 +804,36 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 .account-buttons .field-control { width: auto; margin: 0; }
 #account-link-panel { margin-top: 14px; }
 #account-help, .account-roster li > span { color: var(--muted); }
+
+.product-workflow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.qa-history { margin-top: 16px; font-size: .875rem; }
+.qa-history summary { cursor: pointer; font-weight: 650; }
+.qa-history ol { margin: 8px 0 0; padding-left: 18px; }
+.qa-history li { margin: 6px 0; overflow-wrap: anywhere; }
+.qa-history li span { display: block; white-space: pre-wrap; }
+.skip-check {
+  align-self: center;
+  margin-right: 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: white;
+  color: var(--muted);
+  font-size: .75rem;
+  padding: 5px 7px;
+}
+.skip-check[aria-pressed="true"] { background: #eeeaf5; border-color: #d4cce3; color: #564074; }
+.check-row.skipped { background: #f7f5fa; }
+.row-sku, .qa-assigned-to { display: block; color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
+.row-sku { margin-top: 4px; }
+.qa-assigned-to { white-space: normal; }
+#csv-file { max-width: 100%; padding: 8px; }
+#csv-import-dialog .dialog-actions { margin-top: 16px; }
+
+@media (max-width: 480px) {
+  .skip-check { max-width: 76px; }
+}

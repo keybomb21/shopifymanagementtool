@@ -5,7 +5,8 @@ const sources = {
   '/styles.css': 'web/styles.css',
   '/app.js': 'web/app.js',
   '/accounts.js': 'web/accounts.js',
-  '/products.js': 'web/products.js'
+  '/products.js': 'web/products.js',
+  '/csv.js': 'web/csv.js'
 };
 
 const assets = Object.fromEntries(await Promise.all(

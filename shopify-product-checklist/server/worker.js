@@ -1,4 +1,4 @@
-import { ProductError, changeProduct, newProduct, normaliseProduct, teamLabels, validProductId } from './products.js';
+import { ProductError, changeProduct, isProductUploader, newProduct, normaliseProduct, normaliseShopifyUrl, skuLimit, storeLabels, teamLabels, validProductId } from './products.js';
 import { getTeamRoster, hashToken, requireTeamMember, updateTeam } from './qa-team.js';
 
 const routeTypes = {
@@ -6,7 +6,8 @@ const routeTypes = {
   '/styles.css': 'text/css; charset=utf-8',
   '/app.js': 'text/javascript; charset=utf-8',
   '/accounts.js': 'text/javascript; charset=utf-8',
-  '/products.js': 'text/javascript; charset=utf-8'
+  '/products.js': 'text/javascript; charset=utf-8',
+  '/csv.js': 'text/javascript; charset=utf-8'
 };
 const headers = {
   'Cache-Control': 'no-store',
@@ -105,7 +106,11 @@ async function updateWorkspace(db, key, action, viewer, labels = teamLabels) {
     const row = await db.prepare('SELECT product, revision FROM qa_products WHERE workspace_key = ? AND id = ?')
       .bind(key, action.id).first();
     if (!row) throw new ProductError('This product is no longer in the workspace.', 404);
-    const product = changeProduct(normaliseProduct(JSON.parse(row.product), labels), action, labels);
+    const previous = normaliseProduct(JSON.parse(row.product), labels);
+    if (action.type === 'resubmit' && viewer?.role !== 'admin' && !isProductUploader(previous, viewer, labels)) {
+      throw new ProductError('The uploader or an admin can resubmit this product.', 403);
+    }
+    const product = changeProduct(previous, action, labels);
     const result = await db.prepare(`UPDATE qa_products SET product = ?, revision = revision + 1
       WHERE workspace_key = ? AND id = ? AND revision = ?`)
       .bind(JSON.stringify(product), key, action.id, row.revision).run();
@@ -195,10 +200,68 @@ async function readSitesWorkspace(token, labels) {
   return normalised;
 }
 
+const storefronts = {
+  'garden-art': 'gardenart.com.au',
+  'jardin-de-chloe': 'jardindechloe.com.au',
+  'overstock-furnitures': 'overstockfurniture.com.au'
+};
+
+async function importCsvProducts(db, body, viewer, labels) {
+  const { store, products: rows } = body;
+  if (!Object.hasOwn(storeLabels, store) || !Array.isArray(rows) || !rows.length) {
+    throw new ProductError('Choose a store and a CSV with products.');
+  }
+  const existing = await listProducts(db, shelfRelayWorkspace, labels);
+  const identities = new Set();
+  const manualProducts = new Set();
+  for (const product of existing) {
+    if (product.store !== store) continue;
+    if (product.shopifyHandle) identities.add('handle:' + product.shopifyHandle);
+    if (product.shopifyUrl) identities.add('url:' + product.shopifyUrl);
+    if (!product.shopifyHandle && !product.shopifyUrl) {
+      const key = 'item:' + JSON.stringify([product.name, product.sku]);
+      identities.add(key);
+      if (product.sku) manualProducts.add(key);
+    }
+  }
+  const products = [];
+  for (const row of rows) {
+    if (!row || typeof row.name !== 'string' || !row.name.trim()) {
+      throw new ProductError('Each imported product needs a title.');
+    }
+    const name = row.name.trim().slice(0, 160);
+    const handle = typeof row.handle === 'string' && /^[a-z0-9-]{1,255}$/i.test(row.handle) ? row.handle.toLowerCase() : '';
+    const url = normaliseShopifyUrl(row.url) || (handle ? 'https://' + storefronts[store] + '/products/' + handle : '');
+    const sku = typeof row.sku === 'string' ? row.sku.slice(0, skuLimit).trim() : '';
+    const itemKey = 'item:' + JSON.stringify([name, sku]);
+    const productKeys = [];
+    if (handle) productKeys.push('handle:' + handle);
+    if (url) productKeys.push('url:' + url);
+    if (!productKeys.length) productKeys.push(itemKey);
+    if (productKeys.some(key => identities.has(key)) || manualProducts.has(itemKey)) continue;
+    for (const key of productKeys) identities.add(key);
+    const id = 'csv.' + await hashToken(JSON.stringify([store, productKeys[0]]));
+    products.push(normaliseProduct({
+      id, name, sku, store, uploader: viewer.id, shopifyUrl: url, shopifyHandle: handle, shopifyStatus: row.status
+    }, labels));
+  }
+  const result = await db.prepare(`INSERT OR IGNORE INTO qa_products (workspace_key, id, product, added_at)
+    SELECT ?, json_extract(value, '$.id'), value, ? - CAST(json_each.key AS INTEGER) FROM json_each(?)`)
+    .bind(shelfRelayWorkspace, Date.now(), JSON.stringify(products)).run();
+  return {
+    products: await listProducts(db, shelfRelayWorkspace, labels),
+    imported: result.meta.changes,
+    duplicates: rows.length - result.meta.changes
+  };
+}
+
 export async function shelfRelayProducts(request, db, viewer, members) {
   const path = new URL(request.url).pathname;
   const labels = { ...teamLabels, ...Object.fromEntries(members.map(member => [member.id, member.name])) };
   const method = request.method;
+  if (path === '/api/workspace/import-csv' && method === 'POST') {
+    return importCsvProducts(db, await readBody(request), viewer, labels);
+  }
   if (path === '/api/workspace/import' && method === 'POST') {
     if (viewer.role !== 'admin') throw new ProductError('An admin account is required.', 403);
     const body = await readBody(request);
@@ -232,7 +295,16 @@ export async function shelfRelayProducts(request, db, viewer, members) {
     if ((action.type === 'delete' || action.type === 'uploader') && viewer.role !== 'admin') {
       throw new ProductError('An admin account is required.', 403);
     }
+    if (action.type === 'assign-qa' && action.value !== '' && !members.some(member => member.id === action.value && member.active)) {
+      throw new ProductError('Choose an active team member to review the product.');
+    }
+    if (action.type === 'resubmit') {
+      action.actor = viewer.id;
+      action.at = Date.now();
+    }
     if (action.type === 'review') {
+      action.authoredBy = viewer.id;
+      action.at = Date.now();
       action.reviewer = viewer.id;
       action.qaCheckedBy = viewer.id;
     }
