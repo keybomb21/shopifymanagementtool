@@ -529,20 +529,27 @@
   </dialog>
 
   <dialog id="profile-dialog" aria-labelledby="profile-heading">
-    <h2 id="profile-heading">My profile</h2>
-    <p class="profile-email">Sign-in email <span id="profile-email"></span></p>
+    <header class="profile-dialog-header">
+      <div class="profile-brand"><img src="/shelfrelay.svg" width="32" height="32" alt=""><span>ShelfRelay</span></div>
+      <button type="button" class="button profile-header-close" id="profile-header-close" aria-label="Close my profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      <h2 id="profile-heading">My profile</h2>
+      <p class="profile-email">Sign-in email <span id="profile-email"></span></p>
+    </header>
     <form id="profile-form">
       <fieldset class="profile-fields" id="profile-fields" disabled>
         <div class="profile-photo-row">
           <span class="member-avatar profile-avatar" id="profile-picture" aria-hidden="true"><span></span><img alt="" hidden></span>
           <div class="profile-photo-controls">
-            <label class="field-label" for="profile-photo">Profile photo</label>
-            <input class="field-control" id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp"
-              aria-describedby="profile-photo-hint">
+            <label class="field-label profile-photo-title" for="profile-photo">Profile photo</label>
             <p id="profile-photo-hint" class="profile-hint">Choose a JPG, PNG or WebP image under 8 MB.</p>
-            <button class="button" id="profile-remove-photo" type="button" hidden>Remove photo</button>
+            <div class="profile-photo-actions"><input class="field-control" id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp"
+              aria-describedby="profile-photo-hint">
+            <button class="button" id="profile-remove-photo" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>Remove photo</button></div>
           </div>
         </div>
+        <section class="profile-panel" aria-labelledby="profile-personal-heading">
+          <div class="profile-panel-heading"><span class="profile-section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21H4v-3a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6z M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg></span><h3 id="profile-personal-heading">Personal details</h3></div>
+          <div class="profile-panel-body">
         <div class="profile-grid">
           <label class="field-label">Name
             <input class="field-control" name="name" type="text" maxlength="80" required autocomplete="name">
@@ -554,8 +561,11 @@
         <label class="field-label">About me
           <textarea class="field-control" name="bio" rows="3" maxlength="500"></textarea>
         </label>
-        <fieldset class="profile-section">
-          <legend>Contact information</legend>
+          </div>
+        </section>
+        <section class="profile-panel" aria-labelledby="profile-contact-heading">
+          <div class="profile-panel-heading"><span class="profile-section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg></span><h3 id="profile-contact-heading">Contact information</h3></div>
+          <div class="profile-panel-body">
           <div class="profile-grid">
             <label class="field-label">Contact email address
               <input class="field-control" name="contactEmail" type="email" maxlength="254" autocomplete="email"
@@ -567,9 +577,11 @@
             </label>
           </div>
           <p class="profile-hint" id="profile-contacts-hint">Optional. These addresses appear in the Team Directory for signed-in members.</p>
-        </fieldset>
-        <fieldset class="profile-section">
-          <legend>Shift schedule</legend>
+          </div>
+        </section>
+        <section class="profile-panel" aria-labelledby="profile-shift-heading">
+          <div class="profile-panel-heading"><span class="profile-section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v15H4z M8 3v6 M16 3v6 M4 11h16"/></svg></span><h3 id="profile-shift-heading">Shift schedule</h3></div>
+          <div class="profile-panel-body">
           <div class="profile-zone-field">
             <label class="field-label" for="profile-timezone">Work timezone</label>
             <select class="field-control status-select" id="profile-timezone" name="timezone"><option value="">Choose a timezone</option></select>
@@ -587,14 +599,17 @@
             </label>
           </div>
           <p class="profile-hint">Use the same hours for the selected days in your work timezone. An earlier end time means the shift ends the next day.</p>
-        </fieldset>
+          </div>
+        </section>
       </fieldset>
-      <p class="dialog-error" id="profile-error" role="alert" hidden></p>
-      <p class="share-feedback" id="profile-status" role="status"></p>
-      <div class="dialog-actions">
-        <button type="button" id="profile-close" autofocus>Close</button>
-        <button class="button button-primary" id="profile-save" type="submit" disabled>Save profile</button>
-      </div>
+      <footer class="profile-dialog-footer">
+        <div class="profile-feedback"><p class="dialog-error" id="profile-error" role="alert" hidden></p>
+        <p class="share-feedback" id="profile-status" role="status"></p></div>
+        <div class="dialog-actions">
+          <button class="button" type="button" id="profile-close" autofocus>Close</button>
+          <button class="button button-primary" id="profile-save" type="submit" disabled>Save profile</button>
+        </div>
+      </footer>
     </form>
   </dialog>
 

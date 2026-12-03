@@ -1616,3 +1616,60 @@ dialog::backdrop{backdrop-filter:none}
  #accounts-dialog .account-buttons .button{max-width:100%;white-space:normal;text-align:left}
 }
 @media(prefers-reduced-motion:no-preference){#accounts-dialog .team-member-card{transition:border-color 160ms ease-out}#accounts-dialog .team-member-card:hover{border-color:#a8bfae}}
+
+/* My profile: branded header and compact, grouped settings panels. */
+#profile-dialog{width:min(760px,calc(100% - 28px));max-height:calc(100dvh - 32px);padding:0;border-radius:16px;background:var(--paper);overflow:auto;overscroll-behavior:contain}
+.profile-dialog-header{position:relative;padding:20px 24px 18px;border-bottom:1px solid var(--line);background:linear-gradient(135deg,var(--paper) 60%,#edf3e9 100%)}
+.profile-brand{display:flex;align-items:center;gap:9px;font-size:1rem;letter-spacing:-.03em;font-weight:750;color:var(--forest);margin-bottom:14px}
+.profile-brand img{width:32px;height:32px;flex:none}
+.profile-header-close{position:absolute;top:18px;right:24px;width:34px;min-height:34px;padding:7px;display:grid;place-items:center}
+.profile-header-close svg{width:17px;height:17px}
+#profile-dialog #profile-heading{font-size:1.65rem;line-height:1.2;letter-spacing:-.045em;margin:0}
+#profile-dialog .profile-email{margin:5px 0 0;font-size:.83rem}
+#profile-dialog .profile-fields{display:grid;gap:14px;padding:18px 24px 20px}
+#profile-dialog .profile-photo-row{gap:16px;padding:2px 0 12px;margin:0;align-items:center}
+#profile-dialog .profile-avatar{width:78px;height:78px;font-size:1.35rem;border:3px solid var(--paper);box-shadow:0 0 0 1px #c8d8c9;flex:none}
+#profile-dialog .profile-photo-title{font-size:1rem;font-weight:750;color:var(--ink);margin:0}
+#profile-dialog .profile-photo-controls .profile-hint{margin:4px 0 9px}
+.profile-photo-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#profile-dialog #profile-photo{margin:0;padding:4px;background:transparent;border:0;min-width:0;width:auto;max-width:100%;flex:1 1 225px;font-size:.78rem}
+#profile-photo::file-selector-button{border:1px solid #cadccc;border-radius:7px;padding:8px 11px;margin-right:9px;background:#e7f0e5;color:var(--forest);font:inherit;font-weight:650;cursor:pointer}
+#profile-dialog #profile-remove-photo{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:6px 10px;font-size:.78rem}
+#profile-dialog #profile-remove-photo[hidden]{display:none}
+#profile-remove-photo svg{width:15px;height:15px;flex:none;color:#647469}
+.profile-panel{border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0}
+.profile-panel-heading{display:flex;gap:9px;align-items:center;padding:10px 14px;background:#f1f4ef;border-bottom:1px solid var(--line)}
+.profile-section-icon{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#e1eddf;color:var(--green);flex:none}
+.profile-section-icon svg{width:18px;height:18px}
+.profile-panel-heading h3{font-size:.98rem;letter-spacing:-.015em;margin:0}
+.profile-panel-body{display:grid;gap:10px;padding:13px 14px 14px;min-width:0}
+#profile-dialog .profile-grid{gap:12px}
+#profile-dialog .field-label{margin:0;font-size:.82rem;min-width:0}
+#profile-dialog .field-control{width:100%;min-width:0;font-size:.875rem}
+#profile-dialog .profile-fields textarea{min-height:80px}
+#profile-dialog .profile-panel-body .profile-hint{margin:0;font-size:.76rem;line-height:1.5}
+#profile-dialog .profile-zone-field,#profile-dialog .profile-workdays{margin:0}
+#profile-dialog .profile-workdays legend{padding:0;margin-bottom:7px}
+#profile-dialog #profile-shift-days span{border-radius:8px;min-width:42px;justify-content:center}
+#profile-dialog #profile-shift-days input:checked+span{background:#e1efdf;border-color:#a3c4a9;color:#215e3b}
+.profile-dialog-footer{position:sticky;bottom:0;z-index:2;background:var(--paper);border-top:1px solid var(--line);padding:13px 24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.profile-feedback{flex:1;min-width:0}
+#profile-dialog .profile-feedback p{margin:0;font-size:.8rem}
+#profile-dialog .dialog-actions{margin:0;flex:none;margin-left:auto}
+@media(max-width:540px){
+ #profile-dialog{width:calc(100% - 16px);max-height:calc(100dvh - 16px);border-radius:12px}
+ .profile-dialog-header{padding:15px}
+ .profile-header-close{top:14px;right:14px}
+ #profile-dialog .profile-fields{padding:14px;gap:12px}
+ #profile-dialog .profile-photo-row{align-items:flex-start;gap:12px}
+ #profile-dialog .profile-avatar{width:58px;height:58px;font-size:1.1rem}
+ .profile-panel-body{padding:12px;gap:12px}
+ #profile-dialog .profile-grid{grid-template-columns:1fr;gap:10px}
+ #profile-dialog #profile-shift-days span{min-width:34px}
+ .profile-dialog-footer{padding:12px 14px}
+ .profile-feedback:not(:empty){flex-basis:100%}
+ .profile-feedback:has(p:empty):not(:has(p:not(:empty))){display:none}
+}
+@media(prefers-reduced-motion:no-preference){
+ #profile-dialog #profile-shift-days span,#profile-dialog .button,#profile-photo::file-selector-button{transition:background-color 150ms ease-out,border-color 150ms ease-out,color 150ms ease-out}
+}

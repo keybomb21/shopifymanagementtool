@@ -128,6 +128,7 @@ export function connectProfiles({ request, onSave }) {
   const fields = document.querySelector('#profile-fields');
   const save = document.querySelector('#profile-save');
   const close = document.querySelector('#profile-close');
+  const headerClose = document.querySelector('#profile-header-close');
   const email = document.querySelector('#profile-email');
   const status = document.querySelector('#profile-status');
   const error = document.querySelector('#profile-error');
@@ -221,7 +222,9 @@ export function connectProfiles({ request, onSave }) {
     }
   });
 
-  close.addEventListener('click', () => dialog.close());
+  const closeProfile = () => { if (!saving) dialog.close(); };
+  close.addEventListener('click', closeProfile);
+  headerClose.addEventListener('click', closeProfile);
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
     profileSequence += 1;
@@ -269,7 +272,7 @@ export function connectProfiles({ request, onSave }) {
     const details = Object.fromEntries(values);
     delete details.shiftDay;
     details.shiftDays = values.getAll('shiftDay');
-    saving = save.disabled = close.disabled = fields.disabled = true;
+    saving = save.disabled = close.disabled = headerClose.disabled = fields.disabled = true;
     feedback('Saving profile…');
     try {
       if (replacement !== undefined) details.avatar = replacement === null ? null : await encodePhoto(replacement);
@@ -281,7 +284,7 @@ export function connectProfiles({ request, onSave }) {
     } catch (failure) {
       feedback(failure.message, true);
     } finally {
-      saving = save.disabled = close.disabled = fields.disabled = false;
+      saving = save.disabled = close.disabled = headerClose.disabled = fields.disabled = false;
     }
   });
 
