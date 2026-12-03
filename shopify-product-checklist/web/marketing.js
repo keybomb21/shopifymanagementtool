@@ -54,8 +54,8 @@ export function connectMarketing({viewer,products}){
   function switchView(id){
     if(editing&&!confirm('Discard unsaved marketing item changes?'))return;
     const changed=id!==view;
-    closeEditor();view=id;render();
-    if(changed)animateEntrance([headingText,...body.querySelectorAll('.mk-metric, .mk-panel-heading, .mk-lane-heading')],{duration:275,distance:12,stagger:30,limit:4});
+    closeEditor(false);view=id;render();
+    if(changed)animateEntrance([header,toolbar,body.querySelector('.mk-metrics, .mk-panel-heading, .mk-lane-heading')],{duration:260,distance:9,stagger:0,limit:3,opacity:.58});
   }
   function defaultRecord(){return {type:view==='Paid Ads Campaigns'?'Paid campaign':view==='Product Marketing Board'?'Product promotion':view==='Creative Assets'?'Creative asset':'Post',store};}
   async function load(){
@@ -63,7 +63,7 @@ export function connectMarketing({viewer,products}){
     loading=(async()=>{try{status.textContent='Loading marketing records…';const result=await api();if(current!==generation)return;records=result.records;loaded=true;status.textContent='';render()}catch(e){if(current===generation)status.textContent=e.message}finally{if(current===generation){loading=null;refresh.disabled=false}}})();return loading;
   }
   function clear(){generation++;loading=null;loaded=false;records=[];refresh.disabled=false;closeEditor();body.replaceChildren();status.textContent='';briefCounts.textContent='';}
-  function closeEditor(){editing=false;editor.hidden=true;editor.replaceChildren();body.hidden=false;toolbar.hidden=false;create.hidden=false;render();}
+  function closeEditor(animate=true){const wasEditing=editing;editing=false;editor.hidden=true;editor.replaceChildren();body.hidden=false;toolbar.hidden=false;create.hidden=false;render();if(wasEditing&&animate!==false)animateEntrance([header,toolbar],{duration:260,distance:9,stagger:0,limit:2,opacity:.65});}
   function panel(title,action){const p=el('section',null,'card mk-panel');const h=el('div',null,'mk-panel-heading');h.append(el('h3',title));if(action)h.append(action);p.append(h);return p;}
   function empty(message,action){const n=el('div',null,'mk-empty');n.append(el('p',message));if(action)n.append(action);return n;}
   function card(r){const n=el('article',null,'marketing-card');const meta=el('div',null,'mk-card-meta');meta.append(el('span',r.store||'No store'),pill(r.status));n.append(meta,el('strong',r.title,'mk-card-title'),el('p',[r.type,r.platform,r.assignee].filter(Boolean).join(' · '),'mk-muted'));if(r.scheduled)n.append(el('p',dateLabel(r.scheduled)+(r.timezone?' · '+r.timezone:''),'mk-muted'));n.append(button('View / edit',()=>edit(r),'mk-link'));return n;}
@@ -131,7 +131,7 @@ export function connectMarketing({viewer,products}){
     const error=el('p',null,'mk-form-error');error.setAttribute('role','alert');const actions=el('div',null,'mk-form-actions');const save=el('button','Save item','button button-primary');save.type='submit';actions.append(button('Cancel',closeEditor),save);if(record.id&&viewer()&&(viewer().role==='admin'||(['Post','Product promotion','Paid campaign'].includes(record.type)&&record.status!=='Published'))){const remove=button('Delete',async()=>{if(!confirm('Permanently delete “'+record.title+'” from ShelfRelay? This does not cancel or remove anything on an external platform.'))return;remove.disabled=save.disabled=true;try{await api({id:record.id,action:'delete',updatedAt:record.updatedAt});closeEditor();await load()}catch(e){error.textContent=e.message}finally{remove.disabled=save.disabled=false}},'mk-link mk-danger');actions.prepend(remove);}form.append(error,actions);
     form.onsubmit=async e=>{e.preventDefault();save.disabled=true;error.textContent='';try{await api({...Object.fromEntries(new FormData(form)),id:record.id,updatedAt:record.updatedAt});closeEditor();await load()}catch(e){error.textContent=e.message}finally{save.disabled=false}};
     editor.append(form);editor.scrollIntoView({block:'start'});inputs.title.focus({preventScroll:true});
-    animateEntrance([top,...form.querySelectorAll('.mk-form-section')],{duration:260,distance:10,stagger:25,limit:3});
+    animateEntrance([top,form.querySelector('.mk-form-section')],{duration:260,distance:9,stagger:0,limit:2,opacity:.58});
   }
   render();
   return {load,render,clear,loaded:()=>loaded};

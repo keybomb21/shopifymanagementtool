@@ -1427,3 +1427,17 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 
 /* Shared record management stays collapsed until needed. */
 .dash-manage>summary{cursor:pointer;font-size:1.05rem;font-weight:700;list-style:revert}.dash-manage>p{margin:10px 0}.dash-manage .dash-two{margin-top:12px}.dash-manage .field-control{width:100%;margin-bottom:8px}.dash-delete{color:#963441}.dash-delete-message{color:var(--muted);font-size:.83rem}.dash-delete-message:empty{display:none}
+
+/* Coordinated motion: retain the navigation shell, slide a single active-tab
+   indicator, and keep dashboard animation surfaces stable across refreshes. */
+.dash-content-stack{display:grid;gap:18px;min-width:0}
+.view-switch.has-sliding-indicator button::after{content:none}
+.sr-tab-indicator{position:absolute;left:24%;right:24%;bottom:2px;height:2px;background:#548568;border-radius:2px;transform-origin:left center;pointer-events:none;z-index:1}
+dialog::backdrop{backdrop-filter:none}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes sr-dialog-enter{from{opacity:.65;translate:0 8px}to{opacity:1;translate:0 0}}
+  @keyframes sr-backdrop-enter{from{opacity:0}to{opacity:1}}
+  dialog[open]{animation:sr-dialog-enter 220ms cubic-bezier(.22,.8,.24,1)}
+  dialog[open]::backdrop{animation:sr-backdrop-enter 180ms ease-out}
+}
+@media(prefers-reduced-motion:reduce){dialog[open],dialog[open]::backdrop{animation:none}}

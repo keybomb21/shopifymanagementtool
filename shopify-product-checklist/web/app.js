@@ -7,7 +7,7 @@ import { openNotifications } from './notifications.js';
 import { openAccountWorkspace } from './accounts.js';
 import { connectMarketing } from './marketing.js';
 import { connectDashboard } from './dashboard.js';
-import { animateEntrance } from './motion.js';
+import { animateEntrance, cancelEntrance, moveTabIndicator } from './motion.js';
 
 const accountMode = typeof __SHELFRELAY_ACCOUNTS__ !== 'undefined' && __SHELFRELAY_ACCOUNTS__;
 
@@ -147,6 +147,8 @@ let marketingWorkspace = null;
 let dashboardWorkspace = null;
 let lastMotionPage = '';
 let lastMotionTab = '';
+let motionSurfaces = [];
+let tabIndicator = null;
 let sidebarSignature = '';
 let dashboardSidebarCounts = null;
 let showingProduct = false;
@@ -731,9 +733,12 @@ function renderContextSidebar() {
 
 function animateWorkspaceEntry(view) {
   const page = [select('#dashboard-view'), select('#checklist-view'), qaView, select('#marketing-view'), productPage, reviewPage].find(node=>node && !node.hidden);
-  if (!page || !teamGate.hidden) { lastMotionPage=''; lastMotionTab=''; return; }
+  if (!page || !teamGate.hidden) {
+    cancelEntrance(motionSurfaces);motionSurfaces=[];lastMotionPage='';lastMotionTab='';return;
+  }
   const key=page.id+':'+(page===productPage?state.activeId:page===reviewPage?reviewing?.id:'');
   if (key!==lastMotionPage) {
+    cancelEntrance(motionSurfaces);
     lastMotionPage=key;
     const selectors={
       'dashboard-view':['.page-heading'],
@@ -743,12 +748,23 @@ function animateWorkspaceEntry(view) {
       'product-page':['.detail-header','.progress-card'],
       'review-page':['.detail-header','.review-information']
     };
-    animateEntrance((selectors[page.id]??[]).map(selector=>page.querySelector(selector)),{duration:280,distance:12,stagger:32,limit:3});
+    motionSurfaces=(selectors[page.id]??[]).map(selector=>page.querySelector(selector)).filter(Boolean);
+    animateEntrance(motionSurfaces,{duration:260,distance:9,stagger:0,limit:3,opacity:.58});
   }
-  if (view!==lastMotionTab) {
+  if (view!==lastMotionTab || !tabIndicator?.isConnected) {
     lastMotionTab=view;
-    const items=view==='marketing'?select('#sidebar-marketing').querySelectorAll('.mk-nav-button'):select('#sidebar-shortcuts').querySelectorAll('.sidebar-shortcut');
-    animateEntrance(items,{duration:235,distance:8,stagger:25,limit:4,opacity:.45});
+    const selected=[...viewButtons].find(button=>button.dataset.view===view&&!button.hidden);
+    if(selected){
+      if(!tabIndicator){
+        tabIndicator=document.createElement('span');tabIndicator.className='sr-tab-indicator';tabIndicator.setAttribute('aria-hidden','true');
+        select('.view-switch').classList.add('has-sliding-indicator');
+      }
+      moveTabIndicator(selected,tabIndicator);
+    }
+    // Move the small visible menu as one group instead of animating every row.
+    const group=view==='marketing'?select('#sidebar-marketing .mk-nav-group'):select('#sidebar-shortcuts .sidebar-group');
+    animateEntrance([group],{duration:260,distance:-7,stagger:0,limit:1,opacity:.58,axis:'X'});
+    if(group)motionSurfaces.push(group);
   }
 }
 
