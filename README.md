@@ -1,54 +1,227 @@
-# Shopify Store Operations
+# ShelfRelay | Shopify Management Tool
 
-A shared workflow for Shopify store administration, marketing, and theme development.
+ShelfRelay is an internal Shopify operations workspace for product managers and QA reviewers. It helps teams track product uploads, verify listing accuracy, manage rework and coordinate work across multiple stores. This repository also contains GitHub Projects workflows for marketing, inventory and theme development.
 
-## Start here
+[![Open ShelfRelay](https://img.shields.io/badge/Open-ShelfRelay-2563eb)](https://shelfrelay.storecrew-au.workers.dev/) ![Vite](https://img.shields.io/badge/Vite-6.4.6-646CFF) ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020) ![Supabase](https://img.shields.io/badge/Supabase-Auth-3ECF8E)
 
-- **GitHub Projects** is the team's Kanban/roadmap workspace. Configure its views and fields in the Project's web interface.
-- **Issues** are individual tasks. Use the **New issue** button and choose the relevant form.
-- **Pull requests** track changes to Shopify theme code. Keep them linked to the relevant issue.
+**[Open the workspace](https://shelfrelay.storecrew-au.workers.dev/)** · [Application documentation](shopify-product-checklist/README.md) · [Report an issue](https://github.com/keybomb21/shopifymanagementtool/issues)
 
-> **Privacy:** This repository is currently public. Do not publish passwords, API tokens, customer information, unpublished campaign details, supplier prices, or internal inventory data here. Make the repository and Project private before adding confidential business work.
+## Contents
 
-## Recommended Project views
+- [Features](#features)
+- [Team roles](#team-roles)
+- [Product workflow](#product-workflow)
+- [Technology stack](#technology-stack)
+- [Getting started](#getting-started)
+- [Deployment](#deployment)
+- [Repository structure](#repository-structure)
+- [GitHub Projects workflow](#github-projects-workflow)
+- [Contributing](#contributing)
+- [Security and privacy](#security-and-privacy)
 
-| View | Layout | Filter / purpose |
-| --- | --- | --- |
-| 01 · Team Board | Board | Active issues, grouped by Status |
-| 02 · My Tasks | Table | `is:issue assignee:@me -status:Done` |
-| 03 · Products & Inventory | Board | Category: Products or Inventory |
-| 04 · Marketing & SEO | Board | Category: Marketing or SEO |
-| 05 · Marketing Schedule | Roadmap | Marketing work by Publish Date |
-| 06 · Theme Development | Board | Category: Theme Development or Bug & QA |
-| 07 · Completed | Table | Status: Done |
+## Features
 
-GitHub Projects does **not** currently provide a built-in monthly calendar grid. The Roadmap is the native date-based option. A separate calendar tool can provide the month-grid interface.
+| Module | Capabilities |
+| --- | --- |
+| Product management | Record product titles, SKUs, Shopify links, handles, uploader, store and listing status. |
+| Upload checklist | Verify inventory, pricing, descriptions, images, product type, vendor, collections, tags and materials. |
+| Checklist templates | Standard, outdoor furniture and clearance furniture. Includes relevant dimensions, packaging, seating, condition and pickup checks. |
+| Quality assurance | Separate QA checklist, reviewer assignment, approval, rework, cancellation, notes and review history. |
+| QA queue | My Queue and advanced filters to help reviewers find relevant work. |
+| Data exchange | Import product CSV files and export QA records as CSV. Import eligible previous workspaces or browser records. |
+| Team management | Invite members, manage permissions, disable or restore access and reset passwords. |
+| Member profiles | Display name, position, biography, avatar, contact email, Microsoft Teams email, timezone and shift schedule. |
+| Team directory | View member profiles and work schedules. |
+| Notifications and changelog | Workspace notifications and categorized changelog interface. |
 
-## Recommended Project fields
+The supported stores in the current product configuration are Garden Art, Jardin de Chloe and Overstock Furnitures. ShelfRelay tracks the operational checklist separately from Shopify itself; it should not be treated as an automatic inventory synchronisation or publishing integration.
 
-| Field | Type | Options |
-| --- | --- | --- |
-| Status | Single select | Backlog, To Do, In Progress, For Review, Done |
-| Category | Single select | Products, Inventory, Marketing, SEO, Storefront, Theme Development, Bug & QA, Operations |
-| Priority | Single select | Urgent, High, Medium, Low |
-| Store | Single select | Add your store names |
-| Due Date | Date | Task deadline |
-| Publish Date | Date | Marketing publication date |
-| Marketing Channel | Single select | Facebook, Instagram, TikTok, Email, Blog, Google Ads, Website |
-| Campaign | Text | Optional campaign name |
+## Team roles
 
-The issue forms in `.github/ISSUE_TEMPLATE/` collect task details. **They do not automatically populate GitHub Projects custom fields.** Assign those fields in the Project until automation is set up.
+| Capability | Administrator | Product Manager |
+| --- | :---: | :---: |
+| Add and edit products | Yes | Yes |
+| Complete upload checklists | Yes | Yes |
+| Submit QA reviews | Yes | Yes |
+| Maintain own profile | Yes | Yes |
+| Manage invitations and member access | Yes | No |
+| Initiate member password resets | Yes | No |
+| Delete products | Yes | No |
+| Import previous shared workspaces | Yes | No |
 
-## Daily workflow
+QA assignment is a workflow responsibility, not a separate account role. Profile position is distinct from account permissions.
 
-1. Create a new issue from the appropriate template.
-2. Add the issue to the shared GitHub Project.
-3. Assign an owner, category, priority, and any relevant dates.
-4. Move it through **Backlog → To Do → In Progress → For Review → Done**.
-5. For theme changes, open a pull request and test in an unpublished Shopify theme before publishing.
+### Account onboarding
 
-## Guides
+1. An administrator generates an invitation in **Team settings**.
+2. The member receives the invitation privately and creates a password using the invited email.
+3. The member signs in and completes their profile.
+4. The administrator can disable or restore access when necessary.
+
+Invitation links expire after seven days or one use. Administrators can send password reset emails when SMTP is configured, or generate a temporary password that expires after 24 hours. Members must replace temporary passwords before accessing the workspace. See the [application documentation](shopify-product-checklist/README.md) for detailed configuration.
+
+## Product workflow
+
+```mermaid
+flowchart TD
+    A[Create product record] --> B[Complete upload checklist]
+    B --> C[Submit for QA]
+    C --> D[Review product]
+    D --> E{QA decision}
+    E -->|Approved| F[Approved listing]
+    E -->|Rework| G[Correct issues and respond]
+    G --> C
+    E -->|Cancelled| H[Cancelled review]
+```
+
+1. Create or import a product record and choose the appropriate checklist template.
+2. Verify the actual Shopify listing, including specifications, images and inventory by location.
+3. Complete the upload checklist and coordinate the QA review.
+4. Reviewers use the separate QA checklist and record their decision, notes and rework reasons.
+5. Correct outstanding issues and resubmit when needed.
+6. Confirm the listing status in Shopify independently of QA approval.
+
+The application tracks Shopify listing status (Active, Draft, Unlisted, Archived) separately from QA status (Pending review, Approved, Rework, Cancelled).
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | HTML, CSS, JavaScript |
+| Production asset build | Vite 6.4.6 |
+| API | Cloudflare Workers, TypeScript entry point and JavaScript modules |
+| Shared storage | Cloudflare D1 (SQLite), SQL migrations |
+| Account authentication | Supabase Auth |
+| Local preview | Node.js 24+, in-memory SQLite for shared workspaces |
+| Project tracking | GitHub Issues, Projects and pull requests |
+
+The repository also retains the original ChatGPT Sites application build and a Webflow Cloud Vite configuration. These are distinct from the signed-in Cloudflare deployment.
+
+## Getting started
+
+### Prerequisites
+
+- Git
+- Node.js 24 or later and npm
+
+### Clone and preview locally
+
+```bash
+git clone https://github.com/keybomb21/shopifymanagementtool.git
+cd shopifymanagementtool/shopify-product-checklist
+npm run dev
+```
+
+Open [http://localhost:4173](http://localhost:4173).
+
+Personal checklists are stored in the browser. Shared workspaces in the local preview use an in-memory database and reset when the preview restarts. This is not a production account-authentication environment.
+
+### Build production frontend assets
+
+From the repository root:
+
+```bash
+npm ci
+npm run build
+```
+
+The root Vite build writes assets to `dist/`. The separate application build (`npm run build` inside `shopify-product-checklist/`) produces the original Sites Worker and assets in its `dist/server/`.
+
+## Deployment
+
+The signed-in ShelfRelay application uses a Cloudflare Worker named `shelfrelay`, a D1 database bound as `DB`, static assets bound as `ASSETS`, and Supabase for authentication.
+
+1. Configure the correct D1 database in `wrangler.json`; do not replace an existing production database.
+2. Configure Supabase password authentication with public signups disabled.
+3. Configure the Worker runtime values below. Store secrets in Cloudflare, not in Git.
+4. Review pending SQL migrations and back up production data before applying changes.
+5. Build and deploy using the existing Cloudflare deployment workflow.
+6. For a new installation only, bootstrap the first administrator and remove the setup values afterwards.
+
+| Runtime value | Purpose |
+| --- | --- |
+| `SUPABASE_URL` | Supabase project URL |
+| `SUPABASE_SECRET_KEY` | Server-side Auth secret |
+| `SHELFRELAY_SETUP_EMAIL` | Initial administrator email |
+| `SHELFRELAY_SETUP_CODE` | Private one-time bootstrap code |
+
+For an authorised deployment, the documented remote migration command is:
+
+```bash
+npx wrangler@4 d1 migrations apply DB --remote
+```
+
+Run this only against the intended database. For complete deployment steps, password reset email templates, SMTP settings and migration instructions, read the [application README](shopify-product-checklist/README.md).
+
+## Repository structure
+
+```text
+shopifymanagementtool/
+├── .github/
+│   ├── ISSUE_TEMPLATE/            # Task forms
+│   └── pull_request_template.md
+├── docs/                          # Team workflow guides
+├── shopify-product-checklist/
+│   ├── drizzle/                   # SQL migrations
+│   ├── scripts/                   # Build and local preview
+│   ├── server/                    # Accounts, QA, profiles and API logic
+│   ├── web/                       # Frontend and styles
+│   ├── package.json
+│   └── README.md                  # Detailed application documentation
+├── src/
+│   └── worker.ts                  # Cloudflare Worker entry point
+├── package.json
+├── package-lock.json
+├── vite.config.js
+├── webflow.json
+├── wrangler.json
+└── README.md
+```
+
+## GitHub Projects workflow
+
+Use GitHub Projects for broader operational tasks, marketing schedules and theme development. Use ShelfRelay for individual product upload and QA records.
+
+### Recommended project views
+
+| View | Layout / purpose |
+| --- | --- |
+| Team Board | Kanban board grouped by status |
+| My Tasks | Assigned active issues |
+| Products & Inventory | Product and stock-related tasks |
+| Marketing & SEO | Campaigns and optimisation tasks |
+| Marketing Schedule | Roadmap organised by Publish Date |
+| Theme Development | Theme changes and bug fixes |
+| Completed | Finished tasks |
+
+Recommended statuses: **Backlog → To Do → In Progress → For Review → Done**.
+
+Recommended fields: Category, Priority, Store, Due Date, Publish Date, Marketing Channel and Campaign. Issue forms collect task details but do not automatically populate custom Project fields without additional automation. The views and fields above are recommendations, not a claim that they have all been configured.
+
+### Team guides
 
 - [Project setup checklist](docs/PROJECT-SETUP.md)
 - [Marketing calendar workflow](docs/MARKETING-CALENDAR.md)
 - [Theme development workflow](docs/THEME-DEVELOPMENT.md)
+
+## Contributing
+
+1. Create an issue using the appropriate template.
+2. Assign an owner, priority and acceptance criteria.
+3. Create a feature or fix branch and make focused changes.
+4. Test the change locally, including relevant member roles and QA flows.
+5. Open a pull request linked to the issue and request review.
+6. Merge after review. Test Shopify theme changes in an unpublished theme before publishing.
+
+For UI changes, check desktop and mobile layouts, long product titles, empty states and keyboard navigation. For account or database changes, also verify access restrictions, session handling and migration safety.
+
+## Security and privacy
+
+Treat this repository as potentially publicly accessible. Never commit passwords, recovery tokens, invitation links, API secrets, customer records, supplier pricing or internal inventory exports. Keep sensitive operational work in approved private systems. Review repository and Project visibility before adding confidential information.
+
+Production access is invitation-based. Keep server-side secrets out of frontend code, use verified identities for protected API requests, and share temporary passwords privately. Use test data in development.
+
+---
+
+**ShelfRelay** · Shopify product operations and quality assurance
+
