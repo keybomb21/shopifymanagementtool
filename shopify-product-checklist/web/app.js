@@ -752,6 +752,8 @@ function renderQA() {
   qaResultCount.textContent = loading ? '' : visible.length + (visible.length === 1 ? ' product' : ' products');
   const focused = qaRows.contains(document.activeElement) ? document.activeElement : null;
   const template = select('#qa-row-template');
+  const qaDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+  const qaTimeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
   qaRows.replaceChildren(...visible.map(product => {
     const row = template.content.firstElementChild.cloneNode(true);
     const productLink = row.querySelector('.product-name-link');
@@ -778,6 +780,19 @@ function renderQA() {
     row.querySelector('.upload-count').textContent = 'Upload ' + progressText(uploadProgress, true);
     row.querySelector('.review-count').textContent = 'QA ' + progressText(qaProgress, true);
     setStatusBadge(row.querySelector('.qa-badge'), product.qaStatus);
+    const lastQaUpdate = (product.qaHistory ?? []).reduce((latest, entry) =>
+      Number.isSafeInteger(entry.at) && entry.at > latest && entry.at <= 8.64e15 ? entry.at : latest, 0);
+    const updateTime = row.querySelector('.qa-last-update time');
+    updateTime.hidden = !lastQaUpdate;
+    row.querySelector('.qa-update-empty').hidden = Boolean(lastQaUpdate);
+    if (lastQaUpdate) {
+      updateTime.dateTime = new Date(lastQaUpdate).toISOString();
+      updateTime.querySelector('.qa-update-date').textContent = qaDateFormat.format(lastQaUpdate);
+      updateTime.querySelector('.qa-update-time').textContent = qaTimeFormat.format(lastQaUpdate);
+      updateTime.title = 'Latest saved QA activity · ' + new Intl.DateTimeFormat(undefined, {
+        dateStyle: 'full', timeStyle: 'long'
+      }).format(lastQaUpdate);
+    }
     const preview = row.querySelector('.note-preview');
     const summary = product.qaComment || (product.qaReasons ?? []).map(reason => reworkReasons[reason]).join(', ');
     preview.textContent = summary;

@@ -1232,3 +1232,13 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
   .profile-photo-row, .profile-summary { gap: 10px; }
   .profile-avatar { width: 44px; height: 44px; }
 }
+
+/* QA timestamps: keep the product title readable on desktop and use the existing card layout on mobile. */
+.qa-last-update { font-variant-numeric: tabular-nums; }
+.qa-update-date, .qa-update-time { display: block; }
+.qa-update-time { font-size: .8125rem; }
+@container (min-width: 856px) {
+  #qa-table { min-width: 1140px; }
+  #qa-table .qa-name { min-width: 240px; }
+  #qa-table .qa-last-update { min-width: 132px; white-space: nowrap; }
+}
