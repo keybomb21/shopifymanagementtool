@@ -71,6 +71,42 @@ function openPasswordReset(token, title, help) {
   showPasswordChange(title, help, password => requestAccount('/api/account/reset-password', 'POST', { token, password }));
 }
 
+// The welcome is shown only after registration and authenticated workspace setup.
+function openMemberWelcome(viewer) {
+  const dialog = select('#member-welcome-dialog');
+  if (!viewer || dialog.open) return;
+  const title = select('#member-welcome-heading');
+  const start = select('#member-welcome-start');
+  const profile = select('#member-welcome-profile');
+  const error = select('#member-welcome-error');
+  const assigned = viewer.roles ?? [viewer.role];
+  const admin = viewer.role === 'admin' || assigned.includes('admin');
+  title.textContent = 'Welcome to ShelfRelay, ' + (viewer.name?.trim() || 'team member') + '!';
+  select('#member-welcome-products').hidden = !admin && !assigned.includes('product-manager');
+  select('#member-welcome-marketing').hidden = !admin && !assigned.includes('marketing');
+  select('#member-welcome-admin').hidden = !admin;
+  let busy = false;
+  async function finish(openProfile = false) {
+    if (busy || !dialog.open) return;
+    busy = start.disabled = profile.disabled = true;
+    showMessage(error);
+    try {
+      await requestAccount('/api/account/welcome', 'POST', {});
+    } catch (failure) {
+      showMessage(error, 'Your welcome preference could not be saved. You can retry or press Escape to continue.');
+      busy = start.disabled = profile.disabled = false;
+      return;
+    }
+    busy = start.disabled = profile.disabled = false;
+    dialog.close('acknowledged');
+    if (openProfile) select('#open-profile').click();
+  }
+  start.addEventListener('click', () => finish());
+  profile.addEventListener('click', () => finish(true));
+  dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+  dialog.showModal();
+}
+
 export async function openAccountWorkspace({ onSession, readBrowserProducts, onImport }) {
   const gate = select('#account-gate');
   const layout = select('.layout');
@@ -106,6 +142,7 @@ export async function openAccountWorkspace({ onSession, readBrowserProducts, onI
     showSession(session.viewer, { readBrowserProducts, onImport });
     if (previousWorkspace) select('#account-import').elements.link.value = location.href;
     onSession(session.viewer);
+    if (session.welcomePending) openMemberWelcome(session.viewer);
     return;
   }
 

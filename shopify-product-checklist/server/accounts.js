@@ -380,6 +380,17 @@ function setupIssues(env) {
   return issues;
 }
 
+// Welcome state is tied to an account, not a browser. Existing accounts do
+// not have a pending record; only newly registered members receive onboarding.
+async function ensureWelcomeStorage(db) {
+  await db.prepare('CREATE TABLE IF NOT EXISTS shelfrelay_member_welcome (account_id TEXT PRIMARY KEY REFERENCES shelfrelay_accounts(id))').run();
+}
+async function welcomePending(db, viewer) {
+  if (!viewer) return false;
+  await ensureWelcomeStorage(db);
+  return Boolean(await db.prepare('SELECT account_id FROM shelfrelay_member_welcome WHERE account_id = ?').bind(viewer.id).first());
+}
+
 async function register(request, env, input, bootstrap) {
   const { DB: db } = env;
   const email = emailAddress(input.email);
@@ -401,6 +412,7 @@ async function register(request, env, input, bootstrap) {
       .bind(email, key, Date.now()).first();
     if (!invite) throw new ProductError('The invitation is invalid or has expired.', 403);
   }
+  await ensureWelcomeStorage(db);
   const account = { id: crypto.randomUUID(), email, name: invite.name, role: invite.role };
   const registrationId = await hashToken(`shelfrelay:registration:${email}`);
   const authId = await createPasswordAccount(env, email, value, registrationId);
@@ -411,7 +423,7 @@ async function register(request, env, input, bootstrap) {
       .bind(account.id, email, account.name, account.role, authId)
     : db.prepare(`${insert} SELECT ?, email, name, role, ? FROM shelfrelay_invites
       WHERE email = ? AND token_hash = ? AND expires_at > ?`).bind(account.id, authId, email, key, now);
-  const statements = [statement];
+  const statements = [statement, db.prepare('INSERT OR IGNORE INTO shelfrelay_member_welcome (account_id) SELECT id FROM shelfrelay_accounts WHERE id = ?').bind(account.id)];
   if (!bootstrap) {
     statements.push(db.prepare(`DELETE FROM shelfrelay_invites WHERE token_hash = ?
       AND EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE id = ?)`).bind(key, account.id));
@@ -507,7 +519,13 @@ export async function accountRoute(request, env, path, readBody) {
     const needsSetup = !viewer && !await db.prepare('SELECT id FROM shelfrelay_accounts LIMIT 1').first();
     // Only return the names of missing or malformed settings before the first admin exists.
     const issues = needsSetup ? setupIssues(env) : [];
-    return { body: { viewer, needsSetup, setupReady: needsSetup && issues.length === 0, setupIssues: issues } };
+    return { body: { viewer, welcomePending: await welcomePending(db, viewer), needsSetup, setupReady: needsSetup && issues.length === 0, setupIssues: issues } };
+  }
+  if (path === '/api/account/welcome' && method === 'POST') {
+    const viewer = requireAccount(await accountViewer(request, db));
+    await ensureWelcomeStorage(db);
+    await db.prepare('DELETE FROM shelfrelay_member_welcome WHERE account_id = ?').bind(viewer.id).run();
+    return { body: { ok: true } };
   }
   if (path === '/api/account/login' && method === 'POST') return login(request, env, await readBody(request, 16384));
   if (path === '/api/account/register' && method === 'POST') return register(request, env, await readBody(request, 16384), false);
