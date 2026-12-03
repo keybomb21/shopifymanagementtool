@@ -126,26 +126,36 @@ export async function openAccountWorkspace({ onSession, readBrowserProducts, onI
     return;
   }
   const firstMode = needsSetup ? 'setup' : inviteCode ? 'register' : 'login';
+  const secret = form.elements.namedItem('password');
+  const visibility = select('#account-password-visibility');
+  const setPasswordVisible = visible => {
+    secret.type = visible ? 'text' : 'password';
+    visibility.setAttribute('aria-pressed', String(visible));
+    visibility.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+  };
+  visibility.addEventListener('click', () => setPasswordVisible(secret.type === 'password'));
   let mode;
   const setMode = next => {
     mode = next;
     const creating = mode !== 'login';
     const setup = mode === 'setup';
     const heading = setup ? 'Set up the first admin' : creating ? 'Create your account' : 'Sign in';
-    title.textContent = submit.textContent = heading;
+    title.textContent = creating ? heading : 'Sign in to ShelfRelay';
+    submit.textContent = heading;
     help.textContent = creating
       ? 'Enter the invited email address and choose a password of at least 15 characters.'
-      : 'Sign in to view your team’s products and QA reviews.';
+      : 'Access your team’s products, tasks and QA reviews.';
     for (const [field, visible] of [['name', setup], ['code', creating], ['confirm', creating]]) {
       const input = form.elements.namedItem(field);
       input.parentElement.hidden = !visible;
       input.required = visible;
       input.disabled = !visible;
     }
-    const secret = form.elements.namedItem('password');
+    setPasswordVisible(false);
     secret.autocomplete = creating ? 'new-password' : 'current-password';
     secret.minLength = creating ? 15 : 1;
     toggle.hidden = setup;
+    select('#account-divider').hidden = setup;
     toggle.textContent = creating ? 'Back to sign in' : 'Use an invitation code';
     select('#account-reset-help').hidden = creating;
     showMessage(error);
@@ -167,6 +177,7 @@ export async function openAccountWorkspace({ onSession, readBrowserProducts, onI
     try {
       const result = await requestAccount(`/api/account/${mode}`, 'POST', payload);
       if (result.passwordChangeRequired) {
+        setPasswordVisible(false);
         form.reset();
         form.hidden = true;
         select('#account-reset-help').hidden = true;

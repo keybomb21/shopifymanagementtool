@@ -11,33 +11,51 @@
 </head>
 <body>
   <section class="card account-gate" id="account-gate" aria-labelledby="account-title" hidden>
-    <div class="account-brand"><img src="/shelfrelay.svg" class="shelfrelay-logo" width="52" height="52" alt=""><span>ShelfRelay</span></div>
-    <h1 id="account-title">Sign in</h1>
+    <div class="auth-brand-panel">
+      <div class="account-brand"><img src="/shelfrelay.svg" class="shelfrelay-logo" width="48" height="48" alt=""><span>ShelfRelay</span></div>
+      <div class="auth-brand-copy">
+        <p class="auth-eyebrow">Shopify operations hub</p>
+        <p class="auth-headline">Manage products, content and QA in one place.</p>
+        <div class="auth-benefits">
+          <div class="auth-benefit"><span class="auth-benefit-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 3 8l9 5 9-5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5"/></svg></span><div><strong>Product Management</strong><p>Create, update and organise listings.</p></div></div>
+          <div class="auth-benefit"><span class="auth-benefit-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M8 12l3 3 5-6"/></svg></span><div><strong>QA Review</strong><p>Keep listings accurate and on brand.</p></div></div>
+          <div class="auth-benefit"><span class="auth-benefit-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21H3v-3a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5z M9.5 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M17 4a3.5 3.5 0 0 1 0 7 M18 14a4 4 0 0 1 3 4v3"/></svg></span><div><strong>Team Collaboration</strong><p>Stay aligned and get more done.</p></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="auth-form-panel">
+      <div class="auth-form-content">
+    <h1 id="account-title">Sign in to ShelfRelay</h1>
     <p id="account-help">Sign in to view your team's products and QA reviews.</p>
     <form class="account-form" id="account-form" hidden>
       <label class="field-label" id="account-name-field" hidden>Full name
         <input class="field-control" name="name" maxlength="80" autocomplete="name">
       </label>
       <label class="field-label">Email address
-        <input class="field-control" name="email" type="email" required maxlength="254" autocomplete="email">
+        <span class="auth-input-wrap"><span class="auth-input-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg></span><input class="field-control" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="Enter your email address"></span>
       </label>
       <label class="field-label" id="account-code-field" hidden>Invitation code
         <input class="field-control" name="code" maxlength="64" autocomplete="off" spellcheck="false">
       </label>
-      <label class="field-label">Password
-        <input class="field-control" name="password" type="password" required maxlength="128" autocomplete="current-password">
-      </label>
+      <div class="auth-password-field">
+        <label class="field-label" for="account-password">Password</label>
+        <div class="auth-input-wrap auth-password-wrap"><span class="auth-input-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"/></svg></span><input class="field-control" id="account-password" name="password" type="password" required maxlength="128" autocomplete="current-password" placeholder="Enter your password">
+          <button type="button" id="account-password-visibility" class="auth-password-visibility" aria-label="Show password" aria-pressed="false" aria-controls="account-password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></button>
+        </div>
+      </div>
       <label class="field-label" id="account-confirm-field" hidden>Confirm password
         <input class="field-control" name="confirm" type="password" maxlength="128" autocomplete="new-password">
       </label>
-      <p class="dialog-error" id="account-error" role="alert" hidden></p>
-      <button class="button button-primary" id="account-submit" type="submit">Sign in</button>
-      <button class="button" id="account-toggle" type="button">Use an invitation code</button>
-    </form>
     <details id="account-reset-help" hidden>
       <summary>Forgot your password?</summary>
       <p>Ask a ShelfRelay admin for a temporary password or an email reset link.</p>
     </details>
+      <p class="dialog-error" id="account-error" role="alert" hidden></p>
+      <button class="button button-primary" id="account-submit" type="submit">Sign in</button>
+      <div id="account-divider" class="auth-divider" aria-hidden="true"><span>or</span></div>
+      <button class="button" id="account-toggle" type="button">Use an invitation code</button>
+    </form>
+
     <form class="account-form" id="reset-password-form" hidden>
       <label class="field-label">New password
         <input class="field-control" name="password" type="password" required minlength="15" maxlength="128" autocomplete="new-password">
@@ -49,6 +67,8 @@
       <button class="button button-primary" type="submit">Update password</button>
     </form>
     <a id="reset-password-return" href="/" hidden>Back to sign in</a>
+      </div>
+    </div>
   </section>
   <div class="layout">
     <aside class="sidebar" aria-label="Contextual workspace navigation">
