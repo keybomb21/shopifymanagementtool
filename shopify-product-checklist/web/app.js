@@ -5,6 +5,7 @@ import { connectChangelog } from './changelog.js';
 import { connectProfiles, showMemberAvatar } from './profiles.js';
 import { openNotifications } from './notifications.js';
 import { openAccountWorkspace } from './accounts.js';
+import { connectMarketing } from './marketing.js';
 
 const accountMode = typeof __SHELFRELAY_ACCOUNTS__ !== 'undefined' && __SHELFRELAY_ACCOUNTS__;
 
@@ -587,7 +588,9 @@ function renderActiveProduct({ preserveName = false } = {}) {
 
 function showView(view, productDetail = false) {
   activeView = view;
-  const canView = teamGate.hidden;
+  const productAccess = !accountMode || !workspaceViewer || workspaceViewer.role === 'admin' || (workspaceViewer.roles ?? [workspaceViewer.role]).includes('product-manager');
+  const canView = teamGate.hidden && productAccess;
+  select('#marketing-home').hidden = productAccess || !teamGate.hidden;
   showingProduct = canView && view === 'checklist' && productDetail && Boolean(currentProduct());
   showingReview = canView && view === 'qa' && productDetail && Boolean(reviewing);
   select('#checklist-view').hidden = !canView || view !== 'checklist' || showingProduct;
@@ -1551,8 +1554,18 @@ function addAccountLabels(accounts = []) {
 
 function setAccountPermissions(viewer) {
   const admin = viewer?.role === 'admin';
+  const assigned = viewer?.roles ?? [viewer?.role];
+  const productAccess = admin || assigned.includes('product-manager');
+  const marketingAccess = admin || assigned.includes('marketing');
+  select('#open-marketing').hidden = !marketingAccess;
+  select('.view-switch').hidden = !productAccess;
+  select('.sidebar').hidden = !productAccess;
+  newButton.hidden = !productAccess;
+  csvImportButton.hidden = csvExportButton.hidden = !productAccess;
+  if (!productAccess) showView('checklist');
+  if (!marketingAccess) select('#marketing-dialog')?.close();
   select('#member-actions').hidden = !viewer;
-  select('#account-menu-name').textContent = viewer ? viewer.name + ' · ' + (admin ? 'Admin' : 'Product Manager') : '';
+  select('#account-menu-name').textContent = viewer ? viewer.name + ' · ' + assigned.map(role => ({ admin: 'Administrator', 'product-manager': 'Product Manager', marketing: 'Social Media / Paid Ads' })[role]).filter(Boolean).join(', ') : '';
   showMemberAvatar(viewer);
   deleteButton.hidden = !admin;
   uploaderSelect.disabled = !admin;
@@ -1596,6 +1609,7 @@ if (accountMode) {
     onSession(viewer) {
       setViewer(viewer);
       setAccountPermissions(viewer);
+      connectMarketing({ viewer: () => workspaceViewer, products: () => state.products });
       showView(readRoute().view);
       refreshButton.hidden = false;
       refreshWorkspace();

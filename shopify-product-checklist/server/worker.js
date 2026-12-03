@@ -273,6 +273,7 @@ export async function shelfRelayProducts(request, db, viewer, members) {
   const path = new URL(request.url).pathname;
   const labels = { ...teamLabels, ...Object.fromEntries(members.map(member => [member.id, member.name])) };
   const method = request.method;
+  if (method !== 'GET' && viewer.role !== 'admin' && !(viewer.roles ?? [viewer.role]).includes('product-manager')) throw new ProductError('Product Manager access is required.', 403);
   if (path === '/api/workspace/import-csv' && method === 'POST') {
     return importCsvProducts(db, await readBody(request), viewer, labels);
   }

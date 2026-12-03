@@ -1,4 +1,5 @@
 import { accountLabels, accountRoute, accountViewer, requireAccount } from '../shopify-product-checklist/server/accounts.js';
+import { marketingRoute } from '../shopify-product-checklist/server/marketing.js';
 import { changelogRoute } from '../shopify-product-checklist/server/changelog.js';
 import { notificationRoute } from '../shopify-product-checklist/server/notifications.js';
 import { profileRoute } from '../shopify-product-checklist/server/profiles.js';
@@ -26,6 +27,7 @@ export default {
     try {
       if (url.pathname.startsWith('/api/workspace')) {
         const viewer = requireAccount(await accountViewer(request, env.DB));
+        if (url.pathname === '/api/workspace/marketing') return json(await marketingRoute(request, env.DB, viewer, readBody));
         if (url.pathname === '/api/workspace/notifications') {
           return json(await notificationRoute(request, env.DB, viewer, readBody));
         }

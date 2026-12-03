@@ -1242,3 +1242,16 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
   #qa-table .qa-name { min-width: 240px; }
   #qa-table .qa-last-update { min-width: 132px; white-space: nowrap; }
 }
+
+#marketing-home { padding: 24px; }
+#marketing-dialog { width: min(1100px, 95vw); max-width: 95vw; max-height: 90dvh; overflow: auto; }
+.marketing-toolbar,.marketing-tabs { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-block:12px; }
+.marketing-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
+.marketing-board { display:flex; gap:10px; overflow:auto; padding-block:10px; }
+.marketing-lane { flex:0 0 220px; background:#f2f5ef; padding:10px; border-radius:8px; }
+.marketing-card { background:white; border:1px solid var(--line); border-radius:8px; padding:10px; margin:8px 0; overflow-wrap:anywhere; }
+.marketing-card p { margin:5px 0; }
+.marketing-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+.marketing-day { min-height:90px; border:1px solid var(--line); border-radius:6px; padding:5px; overflow-wrap:anywhere; font-size:.8rem; }
+.marketing-day button { display:block; width:100%; text-align:left; margin-top:3px; overflow-wrap:anywhere; }
+@media(max-width:600px){.marketing-calendar{grid-template-columns:1fr}.marketing-day:empty{display:none}.marketing-day{min-height:0}}

@@ -1,5 +1,5 @@
 const select = selector => document.querySelector(selector);
-const roles = { admin: 'Admin', 'product-manager': 'Product Manager' };
+const roles = { admin: 'Administrator', 'product-manager': 'Product Manager', marketing: 'Social Media Manager / Paid Ads Specialist' };
 const setupHints = {
   SUPABASE_URL: 'Enter the project URL from your Supabase Connect dialog. It should look like https://your-project.supabase.co.',
   SUPABASE_SECRET_KEY: 'Enter the secret key that starts with sb_secret_ from Supabase Project Settings → API Keys.',
@@ -305,7 +305,7 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
       name.textContent = member.name;
       const detail = document.createElement('span');
       const status = member.id ? member.active ? 'Active' : 'Disabled' : 'Invited';
-      detail.textContent = `${member.email} · ${roles[member.role]} · ${status}`;
+      detail.textContent = `${member.email} · ${(member.roles ?? [member.role]).map(role => roles[role]).join(', ')} · ${status}`;
       row.append(name, detail);
       const actions = document.createElement('div');
       actions.className = 'account-buttons';
@@ -356,15 +356,17 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
       if (member.id) {
         const role = document.createElement('select');
         role.className = 'field-control';
+        role.multiple = true;
+        role.size = 3;
         role.setAttribute('aria-label', `Role for ${member.name}`);
         for (const [value, label] of Object.entries(roles)) role.add(new Option(label, value));
-        role.value = member.role;
+        for (const option of role.options) option.selected = (member.roles ?? [member.role]).includes(option.value);
         const setAccess = async (button, active) => run(button, async () => {
-          await requestAccount('/api/admin/members', 'PATCH', { id: member.id, role: role.value, active });
+          await requestAccount('/api/admin/members', 'PATCH', { id: member.id, roles: [...role.selectedOptions].map(option => option.value), active });
           await renderMembers();
           showMessage(feedback, 'Access updated.');
         });
-        button.textContent = 'Save role';
+        button.textContent = 'Save roles';
         button.addEventListener('click', () => setAccess(button, Boolean(member.active)));
         const access = document.createElement('button');
         access.type = 'button';
@@ -399,7 +401,7 @@ function connectAdminPanel({ readBrowserProducts, onImport }) {
   inviteForm.addEventListener('submit', event => {
     event.preventDefault();
     run(event.submitter, async () => {
-      const { code } = await requestAccount('/api/admin/members', 'POST', values(inviteForm));
+      const { code } = await requestAccount('/api/admin/members', 'POST', { ...values(inviteForm), roles: new FormData(inviteForm).getAll('role') });
       link.value = new URL('/#invite=' + code, location.origin).href;
       linkPanel.hidden = false;
       inviteForm.reset();

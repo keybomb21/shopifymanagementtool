@@ -6,7 +6,29 @@ const cookieName = '__Host-shelfrelay';
 const tokenPattern = /^[a-f0-9]{64}$/;
 const recoveryTokenPattern = /^[a-f0-9]{56}$/;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const roles = new Set(['admin', 'product-manager']);
+const roles = new Set(['admin', 'product-manager', 'marketing']);
+async function ensureRoles(db) {
+  await db.prepare('CREATE TABLE IF NOT EXISTS shelfrelay_role_sets (email TEXT PRIMARY KEY, roles TEXT NOT NULL)').run();
+}
+function roleSet(input) {
+  const values = Array.isArray(input.roles) ? [...new Set(input.roles)] : [input.role];
+  if (!values.length || values.some(role => !roles.has(role))) throw new ProductError('Choose at least one valid role.');
+  return values;
+}
+function primaryRole(values) { return values.includes('admin') ? 'admin' : 'product-manager'; }
+function withRoles(row) {
+  if (!row) return row;
+  let values;
+  try { values = JSON.parse(row.roleSet); } catch { values = null; }
+  const { roleSet: ignored, ...account } = row;
+  return { ...account, roles: Array.isArray(values) && values.length ? values : [row.role] };
+}
+export function canManageProducts(viewer) {
+  return viewer.role === 'admin' || (viewer.roles ?? [viewer.role]).includes('product-manager');
+}
+export function canMarket(viewer) {
+  return viewer.role === 'admin' || (viewer.roles ?? [viewer.role]).includes('marketing');
+}
 const day = 24 * 60 * 60 * 1000;
 const sessionDuration = 7 * day;
 const resetGrantDuration = 10 * 60 * 1000;
@@ -100,11 +122,13 @@ export async function accountViewer(request, db) {
   const key = await requestSessionKey(request);
   if (!key) return null;
   await ensureProfileStorage(db);
-  return (await db.prepare(`SELECT a.id, a.email, a.name, a.role, p.original_name AS originalName,
+  await ensureRoles(db);
+  return withRoles((await db.prepare(`SELECT a.id, a.email, a.name, a.role, r.roles AS roleSet, p.original_name AS originalName,
     p.avatar_version AS avatarVersion FROM shelfrelay_sessions s
     JOIN shelfrelay_accounts a ON a.id = s.account_id
     LEFT JOIN shelfrelay_profiles p ON p.account_id = a.id
-    WHERE s.token_hash = ? AND s.expires_at > ? AND a.active = 1`).bind(key, Date.now()).first()) ?? null;
+    LEFT JOIN shelfrelay_role_sets r ON r.email = a.email
+    WHERE s.token_hash = ? AND s.expires_at > ? AND a.active = 1`).bind(key, Date.now()).first()) ?? null);
 }
 
 export function requireAccount(viewer, admin = false) {
@@ -138,7 +162,7 @@ async function rateLimit(request, db, purpose, email) {
 }
 
 function publicAccount(account) {
-  return { id: account.id, name: account.name, email: account.email, role: account.role };
+  return { id: account.id, name: account.name, email: account.email, role: account.role, roles: withRoles(account).roles };
 }
 
 async function ensureResetStorage(db) {
@@ -179,7 +203,9 @@ async function startSession(db, account, status = 200, authenticatedAt = null) {
     insert
   ]);
   if (result.meta.changes !== 1) throw new ProductError('Sign-in could not be completed. Please try again.', 401);
-  return { body: { viewer: publicAccount(account) }, status, cookie: sessionCookie(token, sessionDuration / 1000) };
+  await ensureRoles(db);
+  const stored = await db.prepare('SELECT roles AS roleSet FROM shelfrelay_role_sets WHERE email = ?').bind(account.email).first();
+  return { body: { viewer: publicAccount({ ...account, ...stored }) }, status, cookie: sessionCookie(token, sessionDuration / 1000) };
 }
 
 async function login(request, env, input) {
@@ -398,31 +424,37 @@ async function register(request, env, input, bootstrap) {
 async function issueInvite(db, input) {
   const email = emailAddress(input.email);
   const name = memberName(input.name);
-  if (!roles.has(input.role)) throw new ProductError('Choose a role.');
+  const selected = roleSet(input);
+  const role = primaryRole(selected);
   const code = randomHex(32);
   const expiresAt = Date.now() + sessionDuration;
-  const result = await db.prepare(`INSERT INTO shelfrelay_invites (email, name, role, token_hash, expires_at)
+  const [result] = await db.batch([db.prepare(`INSERT INTO shelfrelay_invites (email, name, role, token_hash, expires_at)
     SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE email = ?)
     ON CONFLICT(email) DO UPDATE SET name = excluded.name, role = excluded.role,
       token_hash = excluded.token_hash, expires_at = excluded.expires_at`)
-    .bind(email, name, input.role, await hashToken(code), expiresAt, email).run();
+    .bind(email, name, role, await hashToken(code), expiresAt, email),
+    db.prepare(`INSERT INTO shelfrelay_role_sets (email, roles) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM shelfrelay_invites WHERE email = ?) AND NOT EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE email = ?) ON CONFLICT(email) DO UPDATE SET roles = excluded.roles`).bind(email, JSON.stringify(selected), email, email)]);
   if (result.meta.changes !== 1) throw new ProductError('An account already exists for this email address.', 409);
   return { body: { code, email, expiresAt }, status: 201 };
 }
 
 async function manageAccount(db, viewer, input) {
   if (input.action === 'cancel-invite') {
-    await db.prepare('DELETE FROM shelfrelay_invites WHERE email = ?').bind(emailAddress(input.email)).run();
+    const email = emailAddress(input.email);
+    await db.batch([db.prepare('DELETE FROM shelfrelay_invites WHERE email = ?').bind(email), db.prepare('DELETE FROM shelfrelay_role_sets WHERE email = ? AND NOT EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE email = ?)').bind(email, email)]);
     return { body: { ok: true } };
   }
   if (input.id === viewer.id) throw new ProductError('Another admin must change your own access.', 403);
-  if (typeof input.id !== 'string' || !roles.has(input.role) || typeof input.active !== 'boolean') {
+  const selected = roleSet(input);
+  const role = primaryRole(selected);
+  if (typeof input.id !== 'string' || typeof input.active !== 'boolean') {
     throw new ProductError('Choose a valid team member and role.');
   }
   const [result] = await db.batch([
     db.prepare(`UPDATE shelfrelay_accounts SET role = ?, active = ? WHERE id = ?
       AND EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE id = ? AND active = 1 AND role = 'admin')`)
-      .bind(input.role, Number(input.active), input.id, viewer.id),
+      .bind(role, Number(input.active), input.id, viewer.id),
+    db.prepare(`INSERT INTO shelfrelay_role_sets (email, roles) SELECT email, ? FROM shelfrelay_accounts WHERE id = ? AND EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE id = ? AND active = 1 AND role = 'admin') ON CONFLICT(email) DO UPDATE SET roles = excluded.roles`).bind(JSON.stringify(selected), input.id, viewer.id),
     db.prepare(`DELETE FROM shelfrelay_sessions WHERE account_id = ? AND ? = 0
       AND EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE id = ? AND active = 0)`).bind(input.id, Number(input.active), input.id)
   ]);
@@ -432,6 +464,7 @@ async function manageAccount(db, viewer, input) {
 
 export async function accountRoute(request, env, path, readBody) {
   const { DB: db } = env;
+  await ensureRoles(db);
   const method = request.method;
   if (path === '/api/account' && method === 'GET') {
     const viewer = await accountViewer(request, db);
@@ -466,10 +499,10 @@ export async function accountRoute(request, env, path, readBody) {
     const viewer = requireAccount(await accountViewer(request, db), true);
     if (method === 'GET') {
       const [accounts, invites] = await db.batch([
-        db.prepare('SELECT id, email, name, role, active FROM shelfrelay_accounts ORDER BY name, id'),
-        db.prepare('SELECT email, name, role, expires_at FROM shelfrelay_invites WHERE expires_at > ? ORDER BY name').bind(Date.now())
+        db.prepare('SELECT a.id, a.email, a.name, a.role, a.active, r.roles AS roleSet FROM shelfrelay_accounts a LEFT JOIN shelfrelay_role_sets r ON r.email = a.email ORDER BY a.name, a.id'),
+        db.prepare('SELECT i.email, i.name, i.role, i.expires_at, r.roles AS roleSet FROM shelfrelay_invites i LEFT JOIN shelfrelay_role_sets r ON r.email = i.email WHERE i.expires_at > ? ORDER BY i.name').bind(Date.now())
       ]);
-      return { body: { viewer, accounts: accounts.results, invites: invites.results } };
+      return { body: { viewer, accounts: accounts.results.map(withRoles), invites: invites.results.map(withRoles) } };
     }
     if (method === 'POST') return issueInvite(db, await readBody(request, 16384));
     if (method === 'PATCH') return manageAccount(db, viewer, await readBody(request, 16384));

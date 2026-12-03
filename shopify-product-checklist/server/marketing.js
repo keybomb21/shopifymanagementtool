@@ -1,0 +1,42 @@
+import { ProductError } from './products.js';
+import { canMarket } from './accounts.js';
+const stages = ['Backlog','In Progress','For Review','Approved','Scheduled','Published'];
+const types = ['Post','Product promotion','Paid campaign','Creative asset'];
+const fields = ['title','store','platform','scheduled','timezone','caption','asset','productId','assignee','objective','audience','priority','publishedUrl','notes','startDate','endDate','budget','spend','revenue','conversions','clicks','impressions'];
+const text = (value, max = 4000) => typeof value === 'string' ? value.trim().slice(0,max) : '';
+export async function marketingRoute(request, db, viewer, readBody) {
+  if (!canMarket(viewer)) throw new ProductError('Marketing access is required.',403);
+  await db.prepare('CREATE TABLE IF NOT EXISTS shelfrelay_marketing (id TEXT PRIMARY KEY, record TEXT NOT NULL, updated_at INTEGER NOT NULL)').run();
+  if (request.method === 'GET') {
+    const rows = await db.prepare('SELECT record FROM shelfrelay_marketing ORDER BY updated_at DESC LIMIT 2000').all();
+    return { records: rows.results.map(row => JSON.parse(row.record)) };
+  }
+  if (request.method !== 'POST') throw new ProductError('Method not allowed.',405);
+  const input = await readBody(request, 32768);
+  if (!input || typeof input !== 'object') throw new ProductError('Invalid marketing record.');
+  const id = text(input.id,80) || crypto.randomUUID();
+  const existing = await db.prepare('SELECT record FROM shelfrelay_marketing WHERE id = ?').bind(id).first();
+  const previous = existing ? JSON.parse(existing.record) : null;
+  if (input.action === 'delete') {
+    if (viewer.role !== 'admin') throw new ProductError('Administrator access is required.',403);
+    await db.prepare('DELETE FROM shelfrelay_marketing WHERE id = ?').bind(id).run();
+    return { ok:true };
+  }
+  if (!types.includes(input.type) || !stages.includes(input.status) || !text(input.title,180)) throw new ProductError('Choose a valid title, type and status.');
+  if (['Approved','Scheduled','Published'].includes(input.status) && viewer.role !== 'admin') {
+    if (!previous || !['Approved','Scheduled','Published'].includes(previous.status)) throw new ProductError('Administrator approval is required.',403);
+    // Approved content cannot be modified by a non-admin without returning it for review.
+    if (fields.some(key => !['publishedUrl','spend','revenue','conversions','clicks','impressions'].includes(key) && text(input[key]) !== text(previous[key])) || input.type !== previous.type) throw new ProductError('Return edited content to For Review before saving.',403);
+  }
+  if (input.status === 'Scheduled' && (!input.scheduled || !input.timezone)) throw new ProductError('Scheduled items need a date, time and timezone.');
+  const record = { id, type:input.type, status:input.status, ...Object.fromEntries(fields.map(key=>[key,text(input[key])])), updatedAt:Date.now(), updatedBy:viewer.id, createdBy:previous?.createdBy ?? viewer.id };
+  record.title=text(input.title,180);
+  for(const key of ['asset','publishedUrl']) if(record[key]) { try { const url=new URL(record[key]); if(url.protocol!=='https:' || url.username || url.password) throw Error(); } catch { throw new ProductError('Use a valid HTTPS link.'); } }
+  for(const key of ['budget','spend','revenue','conversions','clicks','impressions']) if(record[key] && (!Number.isFinite(Number(record[key])) || Number(record[key])<0)) throw new ProductError('Metrics must be non-negative numbers.');
+  if(previous && input.updatedAt !== previous.updatedAt) throw new ProductError('This item changed. Refresh and try again.',409);
+  if(previous) {
+    const result=await db.prepare('UPDATE shelfrelay_marketing SET record=?, updated_at=? WHERE id=? AND updated_at=?').bind(JSON.stringify(record),record.updatedAt,id,previous.updatedAt).run();
+    if(!result.meta.changes) throw new ProductError('This item changed. Refresh and try again.',409);
+  } else await db.prepare('INSERT INTO shelfrelay_marketing (id, record, updated_at) VALUES (?,?,?)').bind(id,JSON.stringify(record),record.updatedAt).run();
+  return { record };
+}
