@@ -250,6 +250,7 @@ function updateProductLink(button, product) {
   const name = displayName(product);
   button.querySelector('.product-initial').textContent = [...name][0].toUpperCase();
   button.querySelector('.product-link-name').textContent = name;
+  button.title = name;
   const progress = checklistProgress(product);
   button.querySelector('.product-link-progress').textContent = progress.checked + ' of ' + progress.applicable + ' checked';
   button.classList.toggle('done', progress.complete);

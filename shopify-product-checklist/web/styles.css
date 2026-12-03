@@ -1441,3 +1441,27 @@ dialog::backdrop{backdrop-filter:none}
   dialog[open]::backdrop{animation:sr-backdrop-enter 180ms ease-out}
 }
 @media(prefers-reduced-motion:reduce){dialog[open],dialog[open]::backdrop{animation:none}}
+
+/* Sidebar readability: preserve full product names and one desktop scroll area. */
+@media(min-width:1151px){.layout{grid-template-columns:292px minmax(0,1fr)}}
+@media(min-width:741px) and (max-width:1150px){.layout{grid-template-columns:250px minmax(0,1fr)}}
+@media(min-width:741px){
+  .sidebar{height:100dvh;min-height:0;padding-inline:16px}
+  .sidebar .brand{flex:none}
+  .sidebar-context{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;overscroll-behavior-y:contain;padding:0 4px 12px 0}
+  .sidebar-context>#sidebar-shortcuts,.sidebar-context>#sidebar-products,.sidebar-context>#sidebar-marketing{flex:none;min-width:0}
+}
+.sidebar-context #sidebar-products{min-width:0}
+.sidebar-context .product-list{gap:5px;padding:3px 2px}
+.sidebar-context .product-link{align-items:flex-start;gap:9px;padding:10px 7px;min-width:0}
+.sidebar-context .product-initial{width:29px;height:29px;border-radius:7px;margin-top:1px}
+.sidebar-context .product-link-text{min-width:0;gap:4px}
+.sidebar-context .product-link-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.42;font-size:.8125rem}
+.sidebar-context .product-link-progress{font-size:.75rem;line-height:1.35}
+.sidebar-context .product-link[aria-current=true]{border-color:#789887;background:#315747}
+@media(hover:hover) and (pointer:fine){.sidebar-context .product-link:hover{transform:none;background:#234b3b}}
+@media(max-width:740px){
+  .sidebar-context .product-list{max-height:none;align-items:stretch;overflow-x:auto;overflow-y:hidden;padding-bottom:8px}
+  .sidebar-context .product-list>li{flex:0 0 230px}
+  .sidebar-context .product-link{height:100%;min-height:64px}
+}
