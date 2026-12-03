@@ -9,6 +9,31 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <section class="card account-gate" id="account-gate" aria-labelledby="account-title" hidden>
+    <span class="account-brand">ShelfRelay</span>
+    <h1 id="account-title">Sign in</h1>
+    <p id="account-help">Sign in to view your team's products and QA reviews.</p>
+    <form class="account-form" id="account-form" hidden>
+      <label class="field-label" id="account-name-field" hidden>Full name
+        <input class="field-control" name="name" maxlength="80" autocomplete="name">
+      </label>
+      <label class="field-label">Email address
+        <input class="field-control" name="email" type="email" required maxlength="254" autocomplete="email">
+      </label>
+      <label class="field-label" id="account-code-field" hidden>Invitation code
+        <input class="field-control" name="code" maxlength="64" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field-label">Password
+        <input class="field-control" name="password" type="password" required maxlength="128" autocomplete="current-password">
+      </label>
+      <label class="field-label" id="account-confirm-field" hidden>Confirm password
+        <input class="field-control" name="confirm" type="password" maxlength="128" autocomplete="new-password">
+      </label>
+      <p class="dialog-error" id="account-error" role="alert" hidden></p>
+      <button class="button button-primary" id="account-submit" type="submit">Sign in</button>
+      <button class="button" id="account-toggle" type="button">Use an invitation code</button>
+    </form>
+  </section>
   <div class="layout">
     <aside class="sidebar" aria-label="Product workspace">
       <div class="brand">
@@ -36,6 +61,8 @@
           </nav>
           <div class="workspace-actions">
             <p id="save-status" class="save-status" role="status" hidden></p>
+            <button type="button" class="button" id="manage-accounts" hidden>Team settings</button>
+            <button type="button" class="button" id="account-sign-out" hidden>Sign out</button>
             <button type="button" class="button button-primary" id="share-workspace">Share workspace</button>
             <a class="button" id="team-sign-out" target="_top" hidden>Sign out</a>
           </div>
@@ -390,6 +417,48 @@ What’s included (if applicable):</pre>
       <a class="personal-link" href="/">Open personal checklist</a>
     </div>
     <p class="dialog-error" id="share-error" role="alert" hidden></p>
+  </dialog>
+
+  <dialog class="accounts-dialog" id="accounts-dialog" aria-labelledby="accounts-heading">
+    <h2 id="accounts-heading">Team settings</h2>
+    <section class="account-section" aria-labelledby="invite-member-heading">
+      <h3 id="invite-member-heading">Invite a team member</h3>
+      <form class="account-form" id="new-account-invite">
+        <label class="field-label">Name<input class="field-control" name="name" required maxlength="80"></label>
+        <label class="field-label">Email address<input class="field-control" name="email" type="email" required maxlength="254"></label>
+        <label class="field-label">Role
+          <select class="field-control" name="role">
+            <option value="product-manager">Product Manager</option>
+            <option value="admin">Admin</option>
+          </select>
+        </label>
+        <button class="button button-primary" type="submit">Generate invitation</button>
+      </form>
+      <div class="account-form" id="account-link-panel" hidden>
+        <label class="field-label">Invitation link<input class="field-control" id="account-invite-link" readonly></label>
+        <p>Send this link privately to the invited email address. It expires in seven days and can be used once.</p>
+        <button class="button" id="copy-account-link" type="button">Copy invitation link</button>
+      </div>
+    </section>
+    <section class="account-section" aria-labelledby="account-roster-heading">
+      <h3 id="account-roster-heading">Members and invitations</h3>
+      <ul class="account-roster" id="account-roster"></ul>
+    </section>
+    <section class="account-section" aria-labelledby="account-import-heading">
+      <h3 id="account-import-heading">Bring over existing products</h3>
+      <form class="account-form" id="account-import">
+        <label class="field-label">Previous Cloudflare workspace link
+          <input class="field-control" name="link" type="url" placeholder="Paste the shared workspace link" required>
+        </label>
+        <div class="account-buttons">
+          <button class="button" type="submit">Import shared workspace</button>
+          <button class="button" type="button" id="import-browser-products">Import products from this browser</button>
+        </div>
+      </form>
+    </section>
+    <p class="dialog-error" id="account-admin-error" role="alert" hidden></p>
+    <p class="share-feedback" id="account-admin-feedback" role="status"></p>
+    <form class="dialog-actions" method="dialog"><button type="submit">Close</button></form>
   </dialog>
 
   <template id="upload-row-template">

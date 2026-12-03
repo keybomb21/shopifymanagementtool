@@ -1,10 +1,11 @@
-import { ProductError, changeProduct, newProduct, normaliseProduct, validProductId } from './products.js';
+import { ProductError, changeProduct, newProduct, normaliseProduct, teamLabels, validProductId } from './products.js';
 import { getTeamRoster, hashToken, requireTeamMember, updateTeam } from './qa-team.js';
 
 const routeTypes = {
   '/': 'text/html; charset=utf-8',
   '/styles.css': 'text/css; charset=utf-8',
   '/app.js': 'text/javascript; charset=utf-8',
+  '/accounts.js': 'text/javascript; charset=utf-8',
   '/products.js': 'text/javascript; charset=utf-8'
 };
 const headers = {
@@ -15,11 +16,11 @@ const headers = {
 };
 const maxBodySize = 1024 * 1024;
 
-function json(data, status = 200) {
-  return Response.json(data, { status, headers });
+export function json(data, status = 200, cookie) {
+  return Response.json(data, { status, headers: cookie ? { ...headers, 'Set-Cookie': cookie } : headers });
 }
 
-async function readBody(request) {
+export async function readBody(request, limit = maxBodySize) {
   if (!request.headers.get('Content-Type')?.startsWith('application/json')) {
     throw new ProductError('Send a JSON request.', 415);
   }
@@ -32,7 +33,7 @@ async function readBody(request) {
     const { value, done } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > maxBodySize) {
+    if (size > limit) {
       await reader.cancel();
       throw new ProductError('This upload is too large.', 413);
     }
@@ -63,15 +64,15 @@ function findWorkspace(db, key) {
   return db.prepare('SELECT key FROM qa_workspaces WHERE key = ?').bind(key).first();
 }
 
-async function listProducts(db, key) {
+async function listProducts(db, key, labels = teamLabels) {
   const rows = await db.prepare('SELECT product FROM qa_products WHERE workspace_key = ? ORDER BY added_at DESC, id').bind(key).all();
-  return rows.results.map(row => normaliseProduct(JSON.parse(row.product))).filter(Boolean);
+  return rows.results.map(row => normaliseProduct(JSON.parse(row.product), labels)).filter(Boolean);
 }
 
 async function createWorkspace(db, key, body) {
   if (await findWorkspace(db, key)) return listProducts(db, key);
   if (!Array.isArray(body.products)) throw new ProductError('The workspace has no product list.');
-  const products = body.products.map(normaliseProduct);
+  const products = body.products.map(product => normaliseProduct(product));
   if (products.some(product => product === null) || new Set(products.map(product => product.id)).size !== products.length) {
     throw new ProductError('The product list contains invalid or duplicate products.');
   }
@@ -88,7 +89,7 @@ async function createWorkspace(db, key, body) {
   return listProducts(db, key);
 }
 
-async function updateWorkspace(db, key, action, viewer) {
+async function updateWorkspace(db, key, action, viewer, labels = teamLabels) {
   if (!validProductId(action.id)) throw new ProductError('Choose a product to update.');
   if (action.type === 'add') {
     await db.prepare('INSERT OR IGNORE INTO qa_products (workspace_key, id, product, added_at) VALUES (?, ?, ?, ?)')
@@ -104,7 +105,7 @@ async function updateWorkspace(db, key, action, viewer) {
     const row = await db.prepare('SELECT product, revision FROM qa_products WHERE workspace_key = ? AND id = ?')
       .bind(key, action.id).first();
     if (!row) throw new ProductError('This product is no longer in the workspace.', 404);
-    const product = changeProduct(normaliseProduct(JSON.parse(row.product)), action);
+    const product = changeProduct(normaliseProduct(JSON.parse(row.product), labels), action, labels);
     const result = await db.prepare(`UPDATE qa_products SET product = ?, revision = revision + 1
       WHERE workspace_key = ? AND id = ? AND revision = ?`)
       .bind(JSON.stringify(product), key, action.id, row.revision).run();
@@ -165,4 +166,46 @@ export function createWorker(assets) {
       return workspace.fetch(request, env);
     }
   };
+}
+
+const shelfRelayWorkspace = 'shelfrelay-team-v1';
+
+export async function shelfRelayProducts(request, db, viewer, members) {
+  const path = new URL(request.url).pathname;
+  const labels = { ...teamLabels, ...Object.fromEntries(members.map(member => [member.id, member.name])) };
+  const method = request.method;
+  if (path === '/api/workspace/import' && method === 'POST') {
+    if (viewer.role !== 'admin') throw new ProductError('An admin account is required.', 403);
+    const body = await readBody(request);
+    const sourceKey = /^[a-f0-9]{64}$/.test(body.workspaceToken ?? '') ? await hashToken(body.workspaceToken) : null;
+    let products;
+    if (sourceKey) {
+      if (!await findWorkspace(db, sourceKey)) throw new ProductError('The old workspace was not found on this deployment.', 404);
+      products = await listProducts(db, sourceKey, labels);
+    } else if (Array.isArray(body.products)) {
+      products = body.products.map(product => normaliseProduct(product, labels)).filter(Boolean);
+    } else {
+      throw new ProductError('Choose a workspace link or a browser checklist to import.');
+    }
+    // Existing records in the signed-in workspace take precedence over earlier copies.
+    await db.prepare(`INSERT OR IGNORE INTO qa_products (workspace_key, id, product, added_at)
+      SELECT ?, json_extract(value, '$.id'), value, ? - CAST(json_each.key AS INTEGER) FROM json_each(?)`)
+      .bind(shelfRelayWorkspace, Date.now(), JSON.stringify(products)).run();
+    return { products: await listProducts(db, shelfRelayWorkspace, labels) };
+  }
+  if (path !== '/api/workspace') throw new ProductError('Page not found.', 404);
+  if (method === 'PATCH') {
+    const action = await readBody(request, 16384);
+    if ((action.type === 'delete' || action.type === 'uploader') && viewer.role !== 'admin') {
+      throw new ProductError('An admin account is required.', 403);
+    }
+    if (action.type === 'review') {
+      action.reviewer = viewer.id;
+      action.qaCheckedBy = viewer.id;
+    }
+    await updateWorkspace(db, shelfRelayWorkspace, action, viewer, labels);
+  } else if (method !== 'GET') {
+    throw new ProductError('Method not allowed.', 405);
+  }
+  return { products: await listProducts(db, shelfRelayWorkspace, labels), viewer, members };
 }

@@ -1,0 +1,259 @@
+import { ProductError } from './products.js';
+import { hashToken } from './qa-team.js';
+
+const cookieName = '__Host-shelfrelay';
+const tokenPattern = /^[a-f0-9]{64}$/;
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const roles = new Set(['admin', 'product-manager']);
+const day = 24 * 60 * 60 * 1000;
+const sessionDuration = 7 * day;
+
+const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+const unhex = value => Uint8Array.from(value.match(/.{2}/g), pair => Number.parseInt(pair, 16));
+const randomHex = size => hex(crypto.getRandomValues(new Uint8Array(size)));
+
+function emailAddress(input) {
+  const email = typeof input === 'string' ? input.trim().toLowerCase() : '';
+  if (email.length > 254 || !emailPattern.test(email)) throw new ProductError('Enter a valid email address.');
+  return email;
+}
+
+function memberName(input) {
+  const name = typeof input === 'string' ? input.trim() : '';
+  if (!name || name.length > 80) throw new ProductError('Enter a name between 1 and 80 characters.');
+  return name;
+}
+
+function password(input, registration = false) {
+  if (typeof input !== 'string' || !input || input.length > 128 || (registration && input.length < 15)) {
+    throw new ProductError(registration ? 'Use a password between 15 and 128 characters.' : 'Email or password is incorrect.', registration ? 400 : 401);
+  }
+  return input;
+}
+
+function authConfigured(env) {
+  return /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(env.SUPABASE_URL ?? '') &&
+    /^sb_secret_[a-zA-Z0-9_-]+$/.test(env.SUPABASE_SECRET_KEY ?? '');
+}
+
+async function authRequest(env, path, body) {
+  if (!authConfigured(env)) throw new ProductError('The password provider has not been set up.', 503);
+  const url = new URL('/auth/v1/' + path, env.SUPABASE_URL);
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { apikey: env.SUPABASE_SECRET_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    redirect: 'manual',
+    signal: AbortSignal.timeout(10000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (response.ok) return result;
+  const code = result.error_code ?? result.code;
+  if (response.status === 429) throw new ProductError('Too many attempts. Try again in 15 minutes.', 429);
+  if (code === 'invalid_credentials' || code === 'email_not_confirmed') return null;
+  if (code === 'email_exists' || code === 'user_already_exists') return null;
+  if (code === 'weak_password') throw new ProductError('Choose a stronger password.', 400);
+  throw new ProductError('The sign-in provider is temporarily unavailable.', 503);
+}
+
+async function createPasswordAccount(env, email, password, registrationId) {
+  // The invitation was delivered to the email address by an admin and verified by ShelfRelay.
+  const created = await authRequest(env, 'admin/users', {
+    email,
+    password,
+    email_confirm: true,
+    app_metadata: { shelfrelay_registration: registrationId }
+  });
+  // An earlier attempt may have created the password account before the local database finished.
+  const account = created ?? (await authRequest(env, 'token?grant_type=password', { email, password }))?.user;
+  if (!account?.id || account.email?.toLowerCase() !== email || account.app_metadata?.shelfrelay_registration !== registrationId) {
+    throw new ProductError('Registration could not be completed. If retrying, use the same invitation and password.', 409);
+  }
+  return account.id;
+}
+
+function sessionCookie(token, seconds) {
+  return `${cookieName}=${token}; Max-Age=${seconds}; Path=/; Secure; HttpOnly; SameSite=Lax`;
+}
+
+async function requestSessionKey(request) {
+  const cookie = request.headers.get('Cookie')?.split(';').find(part => part.trim().startsWith(cookieName + '='));
+  const token = cookie?.trim().slice(cookieName.length + 1);
+  return tokenPattern.test(token ?? '') ? hashToken(token) : null;
+}
+
+export async function accountViewer(request, db) {
+  const key = await requestSessionKey(request);
+  if (!key) return null;
+  return (await db.prepare(`SELECT a.id, a.email, a.name, a.role FROM shelfrelay_sessions s
+    JOIN shelfrelay_accounts a ON a.id = s.account_id
+    WHERE s.token_hash = ? AND s.expires_at > ? AND a.active = 1`).bind(key, Date.now()).first()) ?? null;
+}
+
+export function requireAccount(viewer, admin = false) {
+  if (!viewer) throw new ProductError('Sign in to access the team workspace.', 401, 'account-sign-in');
+  if (admin && viewer.role !== 'admin') throw new ProductError('An admin account is required.', 403);
+  return viewer;
+}
+
+export async function accountLabels(db) {
+  const rows = await db.prepare('SELECT id, name, active FROM shelfrelay_accounts ORDER BY name, id').all();
+  return rows.results;
+}
+
+async function rateLimit(request, db, purpose, email) {
+  const duration = 15 * 60 * 1000;
+  const now = Date.now();
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
+  const [ipHash, emailHash] = await Promise.all([hashToken(ip), hashToken(email)]);
+  const statement = `INSERT INTO shelfrelay_attempts (key, attempts, expires_at) VALUES (?, 1, ?)
+    ON CONFLICT(key) DO UPDATE SET
+      attempts = CASE WHEN expires_at <= ? THEN 1 ELSE MIN(attempts + 1, 101) END,
+      expires_at = CASE WHEN expires_at <= ? THEN excluded.expires_at ELSE expires_at END
+    RETURNING attempts`;
+  const [ipResult, emailResult] = await db.batch([ipHash, emailHash].map((id, index) =>
+    db.prepare(statement).bind(`${purpose}:${index}:${id}`, now + duration, now, now)));
+  if (ipResult.results[0].attempts > 40 || emailResult.results[0].attempts > 10) {
+    throw new ProductError('Too many attempts. Try again in 15 minutes.', 429);
+  }
+}
+
+function publicAccount(account) {
+  return { id: account.id, name: account.name, email: account.email, role: account.role };
+}
+
+async function startSession(db, account, status = 200) {
+  const now = Date.now();
+  const token = randomHex(32);
+  await db.batch([
+    db.prepare('DELETE FROM shelfrelay_sessions WHERE expires_at <= ?').bind(now),
+    db.prepare('DELETE FROM shelfrelay_attempts WHERE expires_at <= ?').bind(now),
+    db.prepare('INSERT INTO shelfrelay_sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)')
+      .bind(await hashToken(token), account.id, now + sessionDuration)
+  ]);
+  return { body: { viewer: publicAccount(account) }, status, cookie: sessionCookie(token, sessionDuration / 1000) };
+}
+
+async function login(request, env, input) {
+  const { DB: db } = env;
+  const email = emailAddress(input.email);
+  const value = password(input.password);
+  await rateLimit(request, db, 'login', email);
+  const account = await db.prepare('SELECT id, email, name, role, auth_id FROM shelfrelay_accounts WHERE email = ? AND active = 1').bind(email).first();
+  const passwordSession = await authRequest(env, 'token?grant_type=password', { email, password: value });
+  if (!account || passwordSession?.user?.id !== account.auth_id) {
+    throw new ProductError('Email or password is incorrect.', 401);
+  }
+  return startSession(db, account);
+}
+
+function setupConfigured(env) {
+  return authConfigured(env) && Boolean(env.SHELFRELAY_SETUP_EMAIL && tokenPattern.test(env.SHELFRELAY_SETUP_CODE ?? ''));
+}
+
+async function register(request, env, input, bootstrap) {
+  const { DB: db } = env;
+  const email = emailAddress(input.email);
+  const value = password(input.password, true);
+  const token = input.code;
+  await rateLimit(request, db, 'register', email);
+  if (!tokenPattern.test(token ?? '')) throw new ProductError('Enter a valid invitation code.');
+  const key = await hashToken(token);
+  let invite;
+  if (bootstrap) {
+    const ready = setupConfigured(env) && email === env.SHELFRELAY_SETUP_EMAIL.trim().toLowerCase() &&
+      crypto.subtle.timingSafeEqual(unhex(key), unhex(await hashToken(env.SHELFRELAY_SETUP_CODE)));
+    if (!ready || await db.prepare('SELECT id FROM shelfrelay_accounts LIMIT 1').first()) {
+      throw new ProductError('The setup link is invalid or has already been used.', 403);
+    }
+    invite = { name: memberName(input.name), role: 'admin' };
+  } else {
+    invite = await db.prepare('SELECT name, role FROM shelfrelay_invites WHERE email = ? AND token_hash = ? AND expires_at > ?')
+      .bind(email, key, Date.now()).first();
+    if (!invite) throw new ProductError('The invitation is invalid or has expired.', 403);
+  }
+  const account = { id: crypto.randomUUID(), email, name: invite.name, role: invite.role };
+  const registrationId = await hashToken(`shelfrelay:registration:${email}`);
+  const authId = await createPasswordAccount(env, email, value, registrationId);
+  const now = Date.now();
+  const insert = `INSERT OR IGNORE INTO shelfrelay_accounts (id, email, name, role, auth_id)`;
+  const statement = bootstrap
+    ? db.prepare(`${insert} SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM shelfrelay_accounts)`)
+      .bind(account.id, email, account.name, account.role, authId)
+    : db.prepare(`${insert} SELECT ?, email, name, role, ? FROM shelfrelay_invites
+      WHERE email = ? AND token_hash = ? AND expires_at > ?`).bind(account.id, authId, email, key, now);
+  const statements = [statement];
+  if (!bootstrap) {
+    statements.push(db.prepare(`DELETE FROM shelfrelay_invites WHERE token_hash = ?
+      AND EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE id = ?)`).bind(key, account.id));
+  }
+  const [result] = await db.batch(statements);
+  if (result.meta.changes !== 1) throw new ProductError('The registration link has already been used or has expired.', 409);
+  return startSession(db, account, 201);
+}
+
+async function issueInvite(db, input) {
+  const email = emailAddress(input.email);
+  const name = memberName(input.name);
+  if (!roles.has(input.role)) throw new ProductError('Choose a role.');
+  const code = randomHex(32);
+  const expiresAt = Date.now() + sessionDuration;
+  const result = await db.prepare(`INSERT INTO shelfrelay_invites (email, name, role, token_hash, expires_at)
+    SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE email = ?)
+    ON CONFLICT(email) DO UPDATE SET name = excluded.name, role = excluded.role,
+      token_hash = excluded.token_hash, expires_at = excluded.expires_at`)
+    .bind(email, name, input.role, await hashToken(code), expiresAt, email).run();
+  if (result.meta.changes !== 1) throw new ProductError('An account already exists for this email address.', 409);
+  return { body: { code, email, expiresAt }, status: 201 };
+}
+
+async function manageAccount(db, viewer, input) {
+  if (input.action === 'cancel-invite') {
+    await db.prepare('DELETE FROM shelfrelay_invites WHERE email = ?').bind(emailAddress(input.email)).run();
+    return { body: { ok: true } };
+  }
+  if (input.id === viewer.id) throw new ProductError('Another admin must change your own access.', 403);
+  if (typeof input.id !== 'string' || !roles.has(input.role) || typeof input.active !== 'boolean') {
+    throw new ProductError('Choose a valid team member and role.');
+  }
+  const [result] = await db.batch([
+    db.prepare(`UPDATE shelfrelay_accounts SET role = ?, active = ? WHERE id = ?
+      AND EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE id = ? AND active = 1 AND role = 'admin')`)
+      .bind(input.role, Number(input.active), input.id, viewer.id),
+    db.prepare(`DELETE FROM shelfrelay_sessions WHERE account_id = ? AND ? = 0
+      AND EXISTS (SELECT 1 FROM shelfrelay_accounts WHERE id = ? AND active = 0)`).bind(input.id, Number(input.active), input.id)
+  ]);
+  if (result.meta.changes !== 1) throw new ProductError('Team member could not be found.', 404);
+  return { body: { ok: true } };
+}
+
+export async function accountRoute(request, env, path, readBody) {
+  const { DB: db } = env;
+  const method = request.method;
+  if (path === '/api/account' && method === 'GET') {
+    const viewer = await accountViewer(request, db);
+    const needsSetup = !viewer && !await db.prepare('SELECT id FROM shelfrelay_accounts LIMIT 1').first();
+    return { body: { viewer, needsSetup, setupReady: needsSetup && setupConfigured(env) } };
+  }
+  if (path === '/api/account/login' && method === 'POST') return login(request, env, await readBody(request, 16384));
+  if (path === '/api/account/register' && method === 'POST') return register(request, env, await readBody(request, 16384), false);
+  if (path === '/api/account/setup' && method === 'POST') return register(request, env, await readBody(request, 16384), true);
+  if (path === '/api/account/logout' && method === 'POST') {
+    const key = await requestSessionKey(request);
+    if (key) await db.prepare('DELETE FROM shelfrelay_sessions WHERE token_hash = ?').bind(key).run();
+    return { body: { ok: true }, cookie: sessionCookie('', 0) };
+  }
+  if (path === '/api/admin/members') {
+    const viewer = requireAccount(await accountViewer(request, db), true);
+    if (method === 'GET') {
+      const [accounts, invites] = await db.batch([
+        db.prepare('SELECT id, email, name, role, active FROM shelfrelay_accounts ORDER BY name, id'),
+        db.prepare('SELECT email, name, role, expires_at FROM shelfrelay_invites WHERE expires_at > ? ORDER BY name').bind(Date.now())
+      ]);
+      return { body: { viewer, accounts: accounts.results, invites: invites.results } };
+    }
+    if (method === 'POST') return issueInvite(db, await readBody(request, 16384));
+    if (method === 'PATCH') return manageAccount(db, viewer, await readBody(request, 16384));
+  }
+  throw new ProductError('Page not found.', 404);
+}

@@ -21,8 +21,25 @@ The existing production app is hosted by ChatGPT Sites. This folder contains the
 
 A separate deployment needs a Worker, a D1 database bound as `DB`, and the migrations in `drizzle/`. The protected team workspace uses `QA_TEAM_WORKSPACE_SHA256` and `QA_WORKSPACE_OWNER_EMAIL` as runtime configuration. Its authentication currently relies on Sites sign-in routes and identity headers verified by Sites. An independent host needs its own verified sign-in and identity integration before serving migrated team data.
 
-## Deploy to Webflow Cloud
+## Deploy the signed-in workspace to Cloudflare Workers
 
-Connect the repository and use the repository root as the app directory. Keep the mount path at `/`. Webflow Cloud reads the Vite build settings in the root `webflow.json` and provisions a SQLite database using `wrangler.json` and the migrations in this folder. Run `npm ci` followed by `npm run build` from the repository root to verify the client build locally.
+The repository-root Vite build and `src/worker.ts` are for ShelfRelay on Cloudflare Workers. The build in this folder still serves the existing ChatGPT Sites workspace. Cloudflare requires a signed-in account for every product and QA API request.
 
-The Webflow deployment starts with an empty database. Personal lists are stored in the browser, and newly created shared lists use Webflow Cloud storage. Anyone with a shared workspace link can edit its products and QA reviews. The existing signed-in team workspace continues on ChatGPT Sites. Migrating it to Webflow requires a verified sign-in integration and an authorised data transfer.
+1. Use the existing `shelfrelay` Worker and bind its existing Cloudflare D1 database as `DB`. Replace the placeholder D1 ID in the repository-root `wrangler.json` with the ID of that database before deploying from GitHub or Wrangler. Keep `shopify-product-checklist/drizzle` as the migrations directory. Apply the pending migrations with `npx wrangler@4 d1 migrations apply DB --remote` from the repository root. The accounts migration adds tables and an empty signed-in workspace. It leaves earlier workspace records in place.
+2. Create a Supabase Free project for password sign-in. Keep the Email provider enabled and turn off public signups in its Auth settings. ShelfRelay creates password accounts through the server-side Auth Admin API after checking your invitation. Supabase does not need to send invitation emails for this flow.
+3. Add these values to the Worker under **Settings → Variables and Secrets**. Use Cloudflare secrets for `SUPABASE_SECRET_KEY` and `SHELFRELAY_SETUP_CODE`.
+
+   | Name | Value |
+   | --- | --- |
+   | `SUPABASE_URL` | The Supabase project URL, such as `https://PROJECT.supabase.co` |
+   | `SUPABASE_SECRET_KEY` | The Supabase project key that starts with `sb_secret_` |
+   | `SHELFRELAY_SETUP_EMAIL` | The email address of the first admin |
+   | `SHELFRELAY_SETUP_CODE` | A random, private, 64-character lowercase hexadecimal code |
+
+   You can generate the setup code on your own computer with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Store the code and Supabase key in Cloudflare, outside the repository.
+4. Run `npm ci` and `npm run build` from the repository root, then deploy to the existing Worker through your connected GitHub build or Wrangler. Open the production URL, enter your setup email and code, and choose a password. After the first admin is created, remove the two setup values from Cloudflare.
+5. Open **Team settings → Invite a team member**. Choose the member's role, generate a link, and send it privately to their email address. The recipient uses that email address and link to create a password. Links expire after seven days or after one use. Generating another link for the same email replaces its pending invitation.
+
+Admins manage invitations and member roles, restore or disable access, and delete products. Product Managers can add and edit products, work through upload checklists, and submit QA reviews. The signed-in account is recorded when a product is added or a review is saved.
+
+For products already saved on this Cloudflare deployment, an admin can use **Team settings → Bring over existing products**. Paste a previous shared workspace link from the same D1 database, or import personal products saved at the same address in that browser. The import keeps existing signed-in workspace records when IDs match. ChatGPT Sites data requires a separate export and import because it is stored in another database.

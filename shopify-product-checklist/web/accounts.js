@@ -1,0 +1,263 @@
+const select = selector => document.querySelector(selector);
+const roles = { admin: 'Admin', 'product-manager': 'Product Manager' };
+
+async function requestAccount(path, method = 'GET', body) {
+  const response = await fetch(path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(15000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? 'ShelfRelay could not complete the request. Try again.');
+  return result;
+}
+
+function showMessage(element, message = '') {
+  element.textContent = message;
+  element.hidden = !message;
+}
+
+function values(form) {
+  return Object.fromEntries(new FormData(form));
+}
+
+export async function openAccountWorkspace({ onSession, readBrowserProducts, onImport }) {
+  const gate = select('#account-gate');
+  const layout = select('.layout');
+  const form = select('#account-form');
+  const submit = select('#account-submit');
+  const toggle = select('#account-toggle');
+  const error = select('#account-error');
+  const title = select('#account-title');
+  const help = select('#account-help');
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  const setupCode = fragment.get('setup');
+  const inviteCode = fragment.get('invite');
+  const previousWorkspace = fragment.get('workspace');
+  layout.hidden = true;
+  gate.hidden = false;
+  title.textContent = 'Checking your session';
+
+  let session;
+  try {
+    session = await requestAccount('/api/account');
+  } catch (failure) {
+    title.textContent = 'ShelfRelay is unavailable';
+    help.textContent = failure.message;
+    return;
+  }
+  if (session.viewer) {
+    gate.hidden = true;
+    layout.hidden = false;
+    showSession(session.viewer, { readBrowserProducts, onImport });
+    if (previousWorkspace) select('#account-import').elements.link.value = location.href;
+    onSession(session.viewer);
+    return;
+  }
+
+  const needsSetup = session.needsSetup;
+  if (needsSetup && !session.setupReady) {
+    title.textContent = 'Set up ShelfRelay';
+    help.textContent = 'Ask the workspace owner to configure the first admin account.';
+    return;
+  }
+  const firstMode = needsSetup ? 'setup' : inviteCode ? 'register' : 'login';
+  let mode;
+  const setMode = next => {
+    mode = next;
+    const creating = mode !== 'login';
+    const setup = mode === 'setup';
+    const heading = setup ? 'Set up the first admin' : creating ? 'Create your account' : 'Sign in';
+    title.textContent = submit.textContent = heading;
+    help.textContent = creating
+      ? 'Enter the invited email address and choose a password of at least 15 characters.'
+      : 'Sign in to view your team’s products and QA reviews.';
+    for (const [field, visible] of [['name', setup], ['code', creating], ['confirm', creating]]) {
+      const input = form.elements.namedItem(field);
+      input.parentElement.hidden = !visible;
+      input.required = visible;
+      input.disabled = !visible;
+    }
+    const secret = form.elements.namedItem('password');
+    secret.autocomplete = creating ? 'new-password' : 'current-password';
+    secret.minLength = creating ? 15 : 1;
+    toggle.hidden = setup;
+    toggle.textContent = creating ? 'Back to sign in' : 'Use an invitation code';
+    showMessage(error);
+  };
+  setMode(firstMode);
+  if (setupCode || inviteCode) form.elements.code.value = (setupCode || inviteCode).trim();
+  form.hidden = false;
+  toggle.addEventListener('click', () => setMode(mode === 'login' ? 'register' : 'login'));
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const { confirm, ...payload } = values(form);
+    if (mode !== 'login' && confirm !== payload.password) {
+      showMessage(error, 'Your passwords do not match.');
+      return;
+    }
+    if (payload.code) payload.code = payload.code.trim();
+    submit.disabled = toggle.disabled = true;
+    showMessage(error);
+    try {
+      await requestAccount(`/api/account/${mode}`, 'POST', payload);
+      location.replace(previousWorkspace ? `/#workspace=${encodeURIComponent(previousWorkspace)}` : '/');
+    } catch (failure) {
+      showMessage(error, failure.message);
+    } finally {
+      submit.disabled = toggle.disabled = false;
+    }
+  });
+}
+
+function showSession(viewer, { readBrowserProducts, onImport }) {
+  const logout = select('#account-sign-out');
+  const manage = select('#manage-accounts');
+  logout.hidden = false;
+  logout.addEventListener('click', async () => {
+    logout.disabled = true;
+    try {
+      await requestAccount('/api/account/logout', 'POST', {});
+      location.replace('/');
+    } catch (error) {
+      const status = select('#save-status');
+      status.setAttribute('data-error', '');
+      showMessage(status, error.message);
+      logout.disabled = false;
+    }
+  });
+  manage.hidden = viewer.role !== 'admin';
+  connectAdminPanel({ readBrowserProducts, onImport });
+}
+
+function connectAdminPanel({ readBrowserProducts, onImport }) {
+  const dialog = select('#accounts-dialog');
+  const members = select('#account-roster');
+  const feedback = select('#account-admin-feedback');
+  const error = select('#account-admin-error');
+  const linkPanel = select('#account-link-panel');
+  const link = select('#account-invite-link');
+  const inviteForm = select('#new-account-invite');
+  const manage = select('#manage-accounts');
+
+  async function run(button, operation) {
+    button.disabled = true;
+    showMessage(error);
+    showMessage(feedback);
+    try {
+      await operation();
+    } catch (failure) {
+      showMessage(error, failure.message);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function renderMembers() {
+    const { viewer, accounts, invites } = await requestAccount('/api/admin/members');
+    const list = [];
+    for (const member of [...accounts, ...invites]) {
+      const row = document.createElement('li');
+      const name = document.createElement('strong');
+      name.textContent = member.name;
+      const detail = document.createElement('span');
+      const status = member.id ? member.active ? 'Active' : 'Disabled' : 'Invited';
+      detail.textContent = `${member.email} · ${roles[member.role]} · ${status}`;
+      row.append(name, detail);
+      if (member.id === viewer.id) {
+        list.push(row);
+        continue;
+      }
+      const actions = document.createElement('div');
+      actions.className = 'account-buttons';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'button';
+      if (member.id) {
+        const role = document.createElement('select');
+        role.className = 'field-control';
+        role.setAttribute('aria-label', `Role for ${member.name}`);
+        for (const [value, label] of Object.entries(roles)) role.add(new Option(label, value));
+        role.value = member.role;
+        const setAccess = async (button, active) => run(button, async () => {
+          await requestAccount('/api/admin/members', 'PATCH', { id: member.id, role: role.value, active });
+          await renderMembers();
+          showMessage(feedback, 'Access updated.');
+        });
+        button.textContent = 'Save role';
+        button.addEventListener('click', () => setAccess(button, Boolean(member.active)));
+        const access = document.createElement('button');
+        access.type = 'button';
+        access.className = 'button';
+        access.textContent = member.active ? 'Disable access' : 'Restore access';
+        access.addEventListener('click', () => setAccess(access, !member.active));
+        actions.append(role, button, access);
+      } else {
+        button.textContent = 'Cancel invitation';
+        button.addEventListener('click', () => run(button, async () => {
+          await requestAccount('/api/admin/members', 'PATCH', { action: 'cancel-invite', email: member.email });
+          link.value = '';
+          linkPanel.hidden = true;
+          await renderMembers();
+          showMessage(feedback, 'Invitation cancelled.');
+        }));
+        actions.append(button);
+      }
+      row.append(actions);
+      list.push(row);
+    }
+    members.replaceChildren(...list);
+  }
+
+  manage.addEventListener('click', () => {
+    linkPanel.hidden = true;
+    link.value = '';
+    members.replaceChildren();
+    dialog.showModal();
+    run(manage, renderMembers);
+  });
+  inviteForm.addEventListener('submit', event => {
+    event.preventDefault();
+    run(event.submitter, async () => {
+      const { code } = await requestAccount('/api/admin/members', 'POST', values(inviteForm));
+      link.value = new URL('/#invite=' + code, location.origin).href;
+      linkPanel.hidden = false;
+      inviteForm.reset();
+      await renderMembers();
+      showMessage(feedback, 'The invitation is ready to send.');
+      link.focus();
+      link.select();
+    });
+  });
+  select('#copy-account-link').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(link.value);
+      showMessage(feedback, 'Invitation link copied.');
+    } catch {
+      link.focus();
+      link.select();
+      showMessage(feedback, 'Use your copy shortcut to copy the invitation link.');
+    }
+  });
+  const importProducts = async body => {
+    await requestAccount('/api/workspace/import', 'POST', body);
+    await onImport();
+    showMessage(feedback, 'Products imported. Existing team records with the same ID were kept.');
+  };
+  select('#account-import').addEventListener('submit', event => {
+    event.preventDefault();
+    run(event.submitter, async () => {
+      const url = new URL(values(event.currentTarget).link);
+      const workspaceToken = new URLSearchParams(url.hash.slice(1)).get('workspace');
+      if (!/^[a-f0-9]{64}$/.test(workspaceToken ?? '')) throw new Error('Enter a previous shared workspace link.');
+      await importProducts({ workspaceToken });
+    });
+  });
+  const importLocal = select('#import-browser-products');
+  importLocal.addEventListener('click', () => run(importLocal, async () => {
+    const products = readBrowserProducts();
+    if (!products.length) throw new Error('There are no saved personal products at this address in this browser.');
+    await importProducts({ products });
+  }));
+}

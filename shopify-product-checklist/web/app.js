@@ -1,4 +1,7 @@
 import { changeProduct, newProduct, normaliseProduct, noteLimit, qaLabels, sections, shopifyLabels, storeLabels, teamLabels, total } from './products.js';
+import { openAccountWorkspace } from './accounts.js';
+
+const accountMode = typeof __SHELFRELAY_ACCOUNTS__ !== 'undefined' && __SHELFRELAY_ACCOUNTS__;
 
 const storageKey = 'shopify-product-checklist-v1';
 const select = selector => document.querySelector(selector);
@@ -90,7 +93,8 @@ let pendingName;
 let nameSaveTimer;
 let refreshSequence = 0;
 let updateQueue = Promise.resolve();
-let state = workspaceToken ? { products: [], activeId: null } : loadPersonal();
+const sharedWorkspace = () => accountMode || Boolean(workspaceToken);
+let state = sharedWorkspace() ? { products: [], activeId: null } : loadPersonal();
 
 progressTrack.max = total;
 reviewNote.maxLength = noteLimit;
@@ -132,7 +136,7 @@ function loadPersonal() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
     if (!Array.isArray(saved?.products)) return { products: [], activeId: null };
-    const products = saved.products.map(normaliseProduct).filter(Boolean);
+    const products = saved.products.map(product => normaliseProduct(product)).filter(Boolean);
     const activeId = products.some(product => product.id === saved.activeId) ? saved.activeId : products[0]?.id ?? null;
     return { products, activeId };
   } catch {
@@ -195,7 +199,7 @@ function openProduct(id, focus = false) {
   state.activeId = id;
   showView('checklist', true);
   renderProductList();
-  if (!workspaceToken) savePersonal();
+  if (!sharedWorkspace()) savePersonal();
   if (focus) nameInput.focus();
 }
 
@@ -376,7 +380,7 @@ function renderUploadTable() {
   uploadRows.replaceChildren(...rows);
   uploadTable.hidden = !rows.length;
   uploadEmpty.hidden = Boolean(rows.length);
-  const loading = Boolean(workspaceToken && !workspaceReady);
+  const loading = sharedWorkspace() && !workspaceReady;
   const productCount = state.products.length;
   const noun = productCount === 1 ? 'product' : 'products';
   uploadResultCount.textContent = loading ? '' : hasFilters
@@ -449,7 +453,7 @@ function renderQA() {
   qaTable.hidden = !visible.length;
   qaEmpty.hidden = Boolean(visible.length);
   if (!visible.length) {
-    qaEmpty.textContent = workspaceToken && !workspaceReady
+    qaEmpty.textContent = sharedWorkspace() && !workspaceReady
       ? 'Refresh the workspace to load its products.'
       : named.length
         ? 'No products match these filters.'
@@ -480,7 +484,7 @@ async function workspaceRequest(token, method = 'GET', body, path = '/api/worksp
   try {
     response = await fetch(path, {
       method,
-      headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { ...(!accountMode ? { Authorization: 'Bearer ' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(15000)
     });
@@ -513,6 +517,10 @@ function setViewer(viewer) {
 }
 
 function showAccessGate(error) {
+  if (accountMode && error.code === 'account-sign-in') {
+    location.reload();
+    return true;
+  }
   if (!['sign-in', 'invite-required'].includes(error.code)) return false;
   workspaceReady = false;
   setViewer(null);
@@ -536,27 +544,33 @@ function showAccessGate(error) {
 }
 
 function workspaceStatus() {
+  if (accountMode && workspaceViewer) {
+    const role = workspaceViewer.role === 'admin' ? 'Admin' : 'Product Manager';
+    return workspaceViewer.name + ' · ' + role;
+  }
   return workspaceViewer ? 'Signed in as ' + teamLabels[workspaceViewer.id] : 'Shared workspace';
 }
 
 async function refreshWorkspace({ quiet = false } = {}) {
-  if (!workspaceToken || pendingChanges) return;
+  if (!sharedWorkspace() || pendingChanges) return;
   const sequence = ++refreshSequence;
   if (!quiet) {
     refreshButton.disabled = true;
     setSaveStatus('Loading shared workspace', { busy: true });
   }
   try {
-    const { products, viewer, roster: members } = await workspaceRequest(workspaceToken);
+    const { products, viewer, roster: members, members: accounts } = await workspaceRequest(workspaceToken);
     if (sequence !== refreshSequence) return;
+    if (accountMode) addAccountLabels(accounts);
     const changed = !workspaceReady || workspaceViewer?.id !== viewer?.id ||
       JSON.stringify(state.products) !== JSON.stringify(products);
     workspaceReady = true;
     setViewer(viewer);
+    if (accountMode) setAccountPermissions(viewer);
     if (members) roster = members;
     const wasGated = !teamGate.hidden;
     teamGate.hidden = true;
-    signOut.hidden = !viewer;
+    signOut.hidden = accountMode || !viewer;
     signOut.href = authPath('signout');
     newButton.disabled = shareButton.disabled = false;
     for (const button of viewButtons) button.disabled = false;
@@ -573,7 +587,7 @@ async function refreshWorkspace({ quiet = false } = {}) {
 }
 
 async function commit(action, activeId) {
-  if (!workspaceToken) {
+  if (!sharedWorkspace()) {
     let products;
     if (action.type === 'add') products = [newProduct(action.id), ...state.products];
     else if (action.type === 'delete') products = state.products.filter(product => product.id !== action.id);
@@ -609,7 +623,7 @@ async function commit(action, activeId) {
 for (const button of viewButtons) {
   button.addEventListener('click', () => {
     showView(button.dataset.view);
-    if (workspaceToken) refreshWorkspace({ quiet: true });
+    if (sharedWorkspace()) refreshWorkspace({ quiet: true });
   });
 }
 
@@ -670,7 +684,7 @@ newButton.addEventListener('click', async () => {
 });
 
 nameInput.addEventListener('input', () => {
-  if (workspaceToken) {
+  if (sharedWorkspace()) {
     pendingName = { type: 'name', id: state.activeId, value: nameInput.value };
     clearTimeout(nameSaveTimer);
     nameSaveTimer = setTimeout(saveSharedName, 350);
@@ -714,7 +728,7 @@ deleteButton.addEventListener('click', () => {
   const product = currentProduct();
   pendingDeleteId = product.id;
   deleteDescription.textContent = 'This removes “' + displayName(product) + '” and its QA review ' +
-    (workspaceToken ? 'from the shared workspace.' : 'from this browser.');
+    (sharedWorkspace() ? 'from the shared workspace.' : 'from this browser.');
   deleteDialog.returnValue = 'cancel';
   deleteDialog.showModal();
 });
@@ -753,7 +767,7 @@ qaRows.addEventListener('click', event => {
   qaDraft = new Set(product.qaChecked);
   select('#review-product').textContent = displayName(product);
   reviewStatus.value = product.qaStatus;
-  checkedBySelect.value = product.qaCheckedBy || (product.qaRevision === 0 ? workspaceViewer?.id ?? '' : '');
+  checkedBySelect.value = accountMode ? workspaceViewer.id : product.qaCheckedBy || (product.qaRevision === 0 ? workspaceViewer?.id ?? '' : '');
   reviewIdentity.textContent = workspaceViewer ? 'Saving as ' + teamLabels[workspaceViewer.id] : '';
   reviewNote.value = product.qaComment;
   renderQAChecklist();
@@ -794,7 +808,7 @@ select('#review-form').addEventListener('submit', async event => {
   } catch (error) {
     reviewError.textContent = error.message;
     reviewError.hidden = false;
-    if (workspaceToken) refreshWorkspace({ quiet: true });
+    if (sharedWorkspace()) refreshWorkspace({ quiet: true });
   } finally {
     reviewSave.disabled = reviewClose.disabled = false;
   }
@@ -942,16 +956,16 @@ acceptInvite.addEventListener('submit', async event => {
 });
 
 window.addEventListener('storage', event => {
-  if (workspaceToken || (event.key !== storageKey && event.key !== null)) return;
+  if (sharedWorkspace() || (event.key !== storageKey && event.key !== null)) return;
   if (deleteDialog.open) deleteDialog.close('cancel');
   const saved = loadPersonal();
   replaceProducts(saved.products, saved.activeId);
 });
 window.addEventListener('hashchange', () => {
-  if (readWorkspaceToken() !== workspaceToken) location.reload();
+  if (!accountMode && readWorkspaceToken() !== workspaceToken) location.reload();
 });
 window.addEventListener('focus', () => {
-  if (workspaceToken && !reviewDialog.open && !shareDialog.open && !uploadReworkDialog.open) {
+  if (sharedWorkspace() && !reviewDialog.open && !shareDialog.open && !uploadReworkDialog.open) {
     refreshWorkspace({ quiet: workspaceReady });
   }
 });
@@ -961,9 +975,45 @@ setInterval(() => {
   }
 }, 20000);
 
+function addAccountLabels(accounts = []) {
+  for (const { id, name } of accounts) {
+    if (Object.hasOwn(teamLabels, id)) continue;
+    teamLabels[id] = name;
+    uploaderSelect.add(new Option(name, id));
+    checkedBySelect.add(new Option(name, id));
+    select('#qa-uploaders').append(new Option(name, id));
+    select('#upload-filter-uploader').add(new Option(name, id));
+  }
+}
+
+function setAccountPermissions(viewer) {
+  const admin = viewer?.role === 'admin';
+  deleteButton.hidden = !admin;
+  uploaderSelect.disabled = !admin;
+  checkedBySelect.disabled = true;
+  select('#manage-accounts').hidden = !admin;
+  if (!admin) select('#accounts-dialog').close();
+}
+
 renderProductList();
 renderActiveProduct();
-if (workspaceToken) {
+if (accountMode) {
+  document.title = 'ShelfRelay';
+  select('.brand-name').textContent = 'ShelfRelay';
+  shareButton.hidden = true;
+  newButton.disabled = true;
+  openAccountWorkspace({
+    readBrowserProducts: () => loadPersonal().products,
+    onImport: () => refreshWorkspace(),
+    onSession(viewer) {
+      setViewer(viewer);
+      setAccountPermissions(viewer);
+      showView('checklist');
+      refreshButton.hidden = false;
+      refreshWorkspace();
+    }
+  });
+} else if (workspaceToken) {
   newButton.disabled = true;
   refreshButton.hidden = false;
   showView('qa');
