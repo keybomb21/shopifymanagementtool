@@ -273,12 +273,60 @@ async function importCsvProducts(db, body, viewer, labels) {
   };
 }
 
+const bulkQaLimit = 500;
+function qaEligibleMember(member) {
+  return Boolean(member?.active && (member.role === 'admin' || (member.roles ?? [member.role]).includes('product-manager')));
+}
+async function bulkAssignQa(db, viewer, members, body) {
+  if (!(viewer.role === 'admin' || (viewer.roles ?? [viewer.role]).includes('product-manager'))) {
+    throw new ProductError('Product Manager access is required.', 403);
+  }
+  const { ids, assignee, replaceExisting = false } = body;
+  if (!Array.isArray(ids) || !ids.length || ids.length > bulkQaLimit ||
+      ids.some(id => !validProductId(id)) || new Set(ids).size !== ids.length ||
+      typeof replaceExisting !== 'boolean') {
+    throw new ProductError('Select between 1 and 500 different products.');
+  }
+  if (typeof assignee !== 'string' || !members.some(member => member.id === assignee && qaEligibleMember(member))) {
+    throw new ProductError('Choose an active team member with QA access.');
+  }
+  await ensureNotificationStorage(db);
+  // Recheck permissions and current assignments inside the transaction.
+  // Read/write the JSON field directly so concurrent edits to other fields survive.
+  const eligible = `workspace_key = ? AND id IN (SELECT value FROM json_each(?))
+    AND trim(COALESCE(json_extract(product, '$.name'), '')) <> ''
+    AND COALESCE(json_extract(product, '$.qaStatus'), 'pending') = 'pending'
+    AND COALESCE(json_extract(product, '$.qaAssignee'), '') <> ?
+    AND (? = 1 OR COALESCE(json_extract(product, '$.qaAssignee'), '') = '')
+    AND EXISTS (SELECT 1 FROM shelfrelay_accounts a LEFT JOIN shelfrelay_role_sets r ON r.email = a.email
+      WHERE a.id = ? AND a.active = 1 AND (a.role = 'admin' OR EXISTS
+        (SELECT 1 FROM json_each(CASE WHEN json_valid(r.roles) THEN r.roles ELSE json_array(a.role) END) WHERE value = 'product-manager')))
+    AND EXISTS (SELECT 1 FROM shelfrelay_accounts a LEFT JOIN shelfrelay_role_sets r ON r.email = a.email
+      WHERE a.id = ? AND a.active = 1 AND (a.role = 'admin' OR EXISTS
+        (SELECT 1 FROM json_each(CASE WHEN json_valid(r.roles) THEN r.roles ELSE json_array(a.role) END) WHERE value = 'product-manager')))`;
+  const args = [shelfRelayWorkspace, JSON.stringify(ids), assignee, replaceExisting ? 1 : 0, assignee, viewer.id];
+  const statements = [];
+  if (assignee !== viewer.id) statements.push(db.prepare(`INSERT INTO shelfrelay_notifications
+    (recipient_id, actor_id, workspace_key, product_id, product_name, kind, created_at)
+    SELECT ?, ?, workspace_key, id, trim(json_extract(product, '$.name')), 'assigned', ?
+    FROM qa_products WHERE ${eligible}`).bind(assignee, viewer.id, Date.now(), ...args));
+  statements.push(db.prepare(`UPDATE qa_products SET product = json_set(product, '$.qaAssignee', ?), revision = revision + 1
+    WHERE ${eligible}`).bind(assignee, ...args));
+  const result = await db.batch(statements);
+  const assigned = result.at(-1).meta.changes;
+  return { assigned, skipped: ids.length - assigned, requested: ids.length };
+}
+
 export async function shelfRelayProducts(request, db, viewer, members) {
   const path = new URL(request.url).pathname;
   const labels = { ...teamLabels, ...Object.fromEntries(members.map(member => [member.id, member.name])) };
   const method = request.method;
   const canEdit = viewer.role === 'admin' || (viewer.roles ?? [viewer.role]).includes('product-manager');
   if (method !== 'GET' && method !== 'PATCH' && !canEdit) throw new ProductError('Product Manager access is required.', 403);
+  if (path === '/api/workspace/bulk-qa' && method === 'POST') {
+    const result = await bulkAssignQa(db, viewer, members, await readBody(request, 131072));
+    return { ...result, products: await listProducts(db, shelfRelayWorkspace, labels) };
+  }
   if (path === '/api/workspace/import-csv' && method === 'POST') {
     return importCsvProducts(db, await readBody(request), viewer, labels);
   }
@@ -337,5 +385,5 @@ export async function shelfRelayProducts(request, db, viewer, members) {
     throw new ProductError('Method not allowed.', 405);
   }
   return { products: await listProducts(db, shelfRelayWorkspace, labels), viewer,
-    members: members.map(({ id, name, active }) => ({ id, name, active })) };
+    members: members.map(({ id, name, active, role, roles }) => ({ id, name, active, role, roles })) };
 }

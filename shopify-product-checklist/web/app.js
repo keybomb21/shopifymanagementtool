@@ -805,7 +805,10 @@ function animateWorkspaceEntry(view) {
 function showView(view, productDetail = false) {
   view = allowedView(view);
   const previousView = activeView;
-  if (previousView !== view) closeCompactSidebar();
+  if (previousView !== view) {
+    closeCompactSidebar();
+    if (previousView === 'qa') { bulkQaSelected.clear(); bulkQaMessage(bulkFeedback); }
+  }
   activeView = view;
   const canView = teamGate.hidden && (!accountMode || productAccess());
   const marketingVisible = teamGate.hidden && view === 'marketing' && marketingAccess();
@@ -966,6 +969,120 @@ function matchesQaPerson(product, scope) {
   return product.uploader === scope;
 }
 
+// Bulk selection is restricted to pending QA rows in the current filtered view.
+const bulkQaLimit = 500;
+const bulkQaSelected = new Set();
+let bulkQaVisible = [], bulkQaMembers = [], bulkQaBusy = false;
+const bulkBar = select('#qa-bulk-bar');
+const bulkAll = select('#qa-bulk-all');
+const bulkCount = select('#qa-bulk-count');
+const bulkClear = select('#qa-bulk-clear');
+const bulkOpen = select('#qa-bulk-open');
+const bulkDialog = select('#qa-bulk-dialog');
+const bulkForm = select('#qa-bulk-form');
+const bulkAssignee = select('#qa-bulk-assignee');
+const bulkReplace = select('#qa-bulk-replace');
+const bulkSubmit = select('#qa-bulk-submit');
+const bulkCancel = select('#qa-bulk-cancel');
+const bulkError = select('#qa-bulk-error');
+const bulkFeedback = select('#qa-bulk-feedback');
+function bulkQaAllowed() {
+  return accountMode && workspaceReady && productAccess() && Boolean(workspaceViewer);
+}
+function bulkQaMessage(element, value = '') {
+  element.textContent = value;
+  element.hidden = !value;
+}
+function bulkQaSync() {
+  const allowed = bulkQaAllowed();
+  bulkBar.hidden = !allowed;
+  const eligible = new Set(bulkQaVisible.map(product => product.id));
+  for (const id of bulkQaSelected) if (!eligible.has(id) || !allowed) bulkQaSelected.delete(id);
+  const count = bulkQaSelected.size;
+  bulkCount.textContent = count + ' selected · up to ' + bulkQaLimit + ' per batch';
+  bulkAll.checked = Boolean(bulkQaVisible.length) && count === bulkQaVisible.length;
+  bulkAll.indeterminate = count > 0 && !bulkAll.checked;
+  bulkAll.disabled = bulkQaBusy || !bulkQaVisible.length;
+  bulkClear.disabled = bulkQaBusy || !count;
+  bulkOpen.disabled = bulkQaBusy || !count || !bulkQaMembers.length;
+  for (const box of qaRows.querySelectorAll('.qa-bulk-checkbox')) {
+    box.checked = bulkQaSelected.has(box.dataset.id);
+    box.disabled = bulkQaBusy || (!box.checked && count >= bulkQaLimit);
+    box.closest('tr').classList.toggle('qa-bulk-selected', box.checked);
+  }
+}
+function bulkQaSetVisible(products) {
+  bulkQaVisible = products.filter(product => product.qaStatus === 'pending');
+  const visibleIds = new Set(bulkQaVisible.map(product => product.id));
+  for (const id of bulkQaSelected) if (!visibleIds.has(id)) bulkQaSelected.delete(id);
+}
+function bulkQaSetMembers(accounts = []) {
+  bulkQaMembers = accounts.filter(member => member.active &&
+    (member.role === 'admin' || (member.roles ?? [member.role]).includes('product-manager')));
+  const chosen = bulkAssignee.value;
+  bulkAssignee.replaceChildren(new Option('Choose a QA reviewer', ''), ...bulkQaMembers.map(member => new Option(member.name, member.id)));
+  bulkAssignee.value = bulkQaMembers.some(member => member.id === chosen) ? chosen : '';
+  bulkQaSync();
+}
+function bulkQaSetBusy(value) {
+  bulkQaBusy = value;
+  bulkSubmit.disabled = bulkCancel.disabled = bulkAssignee.disabled = bulkReplace.disabled = value;
+  bulkSubmit.textContent = value ? 'Assigning…' : 'Confirm assignment';
+  bulkQaSync();
+}
+bulkAll.addEventListener('change', () => {
+  if (!bulkQaAllowed() || bulkQaBusy) return;
+  bulkQaSelected.clear();
+  if (bulkAll.checked) for (const product of bulkQaVisible.slice(0, bulkQaLimit)) bulkQaSelected.add(product.id);
+  bulkQaMessage(bulkFeedback, bulkQaVisible.length > bulkQaLimit && bulkAll.checked ? 'First 500 pending products selected. Use filters to assign the rest.' : '');
+  bulkQaSync();
+});
+bulkClear.addEventListener('click', () => { if (!bulkQaBusy) { bulkQaSelected.clear(); bulkQaMessage(bulkFeedback); bulkQaSync(); } });
+qaRows.addEventListener('change', event => {
+  const box = event.target.closest('.qa-bulk-checkbox');
+  if (!box || !bulkQaAllowed() || bulkQaBusy) return;
+  if (box.checked && bulkQaSelected.size < bulkQaLimit && bulkQaVisible.some(product => product.id === box.dataset.id)) bulkQaSelected.add(box.dataset.id);
+  else if (!box.checked) bulkQaSelected.delete(box.dataset.id);
+  bulkQaMessage(bulkFeedback);
+  bulkQaSync();
+});
+bulkOpen.addEventListener('click', () => {
+  if (!bulkQaAllowed() || bulkQaBusy || !bulkQaSelected.size || !bulkQaMembers.length) return;
+  const products = bulkQaVisible.filter(product => bulkQaSelected.has(product.id));
+  select('#qa-bulk-dialog-count').textContent = products.length + ' pending product' + (products.length === 1 ? '' : 's') + ' selected';
+  const existing = products.filter(product => product.qaAssignee).length;
+  select('#qa-bulk-existing').textContent = existing + ' already assigned. Existing assignments are protected unless you choose to replace them.';
+  bulkAssignee.value = '';
+  bulkReplace.checked = false;
+  bulkQaMessage(bulkError);
+  bulkDialog.showModal();
+  bulkAssignee.focus();
+});
+bulkCancel.addEventListener('click', () => { if (!bulkQaBusy) bulkDialog.close(); });
+bulkDialog.addEventListener('cancel', event => { if (bulkQaBusy) event.preventDefault(); });
+bulkForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!bulkQaAllowed() || bulkQaBusy || !bulkDialog.open) return;
+  const ids = bulkQaVisible.filter(product => bulkQaSelected.has(product.id)).map(product => product.id);
+  if (!ids.length || !bulkQaMembers.some(member => member.id === bulkAssignee.value)) {
+    bulkQaMessage(bulkError, 'Choose pending products and an active QA reviewer.');
+    return;
+  }
+  const assignee = bulkAssignee.value;
+  const reviewer = bulkQaMembers.find(member => member.id === assignee).name;
+  bulkQaSetBusy(true);
+  bulkQaMessage(bulkError);
+  try {
+    const result = await commit({ ids, assignee, replaceExisting: bulkReplace.checked }, undefined, '/api/workspace/bulk-qa', 'POST');
+    bulkQaSelected.clear();
+    bulkDialog.close();
+    bulkQaMessage(bulkFeedback, result.assigned + ' product' + (result.assigned === 1 ? '' : 's') + ' assigned to ' + reviewer + '. ' + result.skipped + ' skipped (already assigned, no longer pending, or unavailable).');
+  } catch (error) {
+    bulkQaMessage(bulkError, error.message);
+    setSaveStatus(error.message, { error: true });
+  } finally { bulkQaSetBusy(false); }
+});
+
 function renderQA() {
   const named = state.products.filter(product => product.name.trim());
   const scope = qaScope.value;
@@ -994,6 +1111,7 @@ function renderQA() {
   }
 
   const visible = qaFilter === 'my-queue' ? myQueue : matched.filter(product => qaFilter === 'all' || product.qaStatus === qaFilter);
+  bulkQaSetVisible(visible);
   const loading = sharedWorkspace() && !workspaceReady;
   qaAdvancedCount.textContent = advancedCount || '';
   qaAdvancedCount.hidden = advancedCount === 0;
@@ -1013,6 +1131,11 @@ function renderQA() {
     productLink.dataset.id = product.id;
     productLink.dataset.action = 'inspect';
     productLink.href = pageUrl('qa', product.id);
+    const box = row.querySelector('.qa-bulk-checkbox');
+    box.hidden = !bulkQaAllowed() || product.qaStatus !== 'pending';
+    box.dataset.id = product.id;
+    box.dataset.action = 'bulk-select';
+    box.setAttribute('aria-label', 'Select ' + displayName(product) + ' for bulk QA assignment');
     row.querySelector('.qa-uploader').textContent = teamLabels[product.uploader] ?? '—';
     const reviewedBy = teamLabels[product.qaReviewer];
     const checkedBy = teamLabels[product.qaCheckedBy];
@@ -1058,6 +1181,7 @@ function renderQA() {
     review.dataset.action = 'review';
     return row;
   }));
+  bulkQaSync();
   qaTable.hidden = !visible.length;
   qaEmpty.hidden = Boolean(visible.length);
   if (!visible.length) {
@@ -1180,6 +1304,7 @@ async function refreshWorkspace({ quiet = false } = {}) {
     if (sequence !== refreshSequence) return;
     const labelsChanged = accountMode && addAccountLabels(accounts);
     if (accountMode) {
+      bulkQaSetMembers(accounts);
       for (const field of [assignQaSelect, reviewAssignee]) {
         const selected = field.value;
         field.replaceChildren(new Option('Unassigned', ''), ...accounts.map(member => {

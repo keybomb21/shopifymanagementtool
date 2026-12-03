@@ -351,6 +351,11 @@
                 </div>
               </div>
             </div>
+            <div class="qa-bulk-bar" id="qa-bulk-bar" hidden>
+              <div class="qa-bulk-info"><label class="qa-bulk-select-all"><input type="checkbox" id="qa-bulk-all"><span>Select pending products in this view</span></label><p id="qa-bulk-count" role="status">0 selected</p></div>
+              <div class="qa-bulk-actions"><button type="button" class="button" id="qa-bulk-clear" disabled>Clear selection</button><button type="button" class="button button-primary" id="qa-bulk-open" disabled>Assign QA</button></div>
+              <p id="qa-bulk-feedback" role="status" hidden></p>
+            </div>
             <div class="queue-scroll">
             <table class="product-table" id="qa-table" aria-label="Product QA reviews" role="table" hidden>
               <thead role="rowgroup">
@@ -552,6 +557,20 @@
         <button value="cancel" autofocus>Cancel</button>
         <button class="danger" value="delete">Delete checklist</button>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="qa-bulk-dialog" aria-labelledby="qa-bulk-heading" aria-describedby="qa-bulk-description">
+    <form id="qa-bulk-form">
+      <div class="qa-bulk-brand"><img src="/shelfrelay.svg" alt="" width="32" height="32"><span>ShelfRelay · QA review</span></div>
+      <h2 id="qa-bulk-heading">Bulk QA assignment</h2>
+      <p id="qa-bulk-description">Assign selected pending products to a reviewer in one action.</p>
+      <div class="qa-bulk-summary"><strong id="qa-bulk-dialog-count"></strong><p id="qa-bulk-existing"></p></div>
+      <label class="field-label" for="qa-bulk-assignee">Assign to</label>
+      <select class="field-control" id="qa-bulk-assignee" required></select>
+      <label class="qa-bulk-overwrite"><input type="checkbox" id="qa-bulk-replace"><span><strong>Replace existing assignments</strong><small>Unchecked by default. Products already assigned to another reviewer will be skipped.</small></span></label>
+      <p class="dialog-error" id="qa-bulk-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="button" class="button" id="qa-bulk-cancel">Cancel</button><button type="submit" class="button button-primary" id="qa-bulk-submit">Confirm assignment</button></div>
     </form>
   </dialog>
 
@@ -929,7 +948,7 @@ What’s included (if applicable):</pre>
 
   <template id="qa-row-template">
     <tr role="row">
-      <td role="cell" class="qa-name"><a class="product-name-link"></a><span class="row-sku" hidden></span></td>
+      <td role="cell" class="qa-name"><div class="qa-product-select"><input class="qa-bulk-checkbox" type="checkbox" hidden><div class="qa-product-identity"><a class="product-name-link"></a><span class="row-sku" hidden></span></div></div></td>
       <td role="cell" data-label="Uploaded by" class="qa-uploader"></td>
       <td role="cell" data-label="Shopify status"><span class="qa-shopify shopify-badge"></span></td>
       <td role="cell" data-label="Checklist">

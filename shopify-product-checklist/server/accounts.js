@@ -139,9 +139,10 @@ export function requireAccount(viewer, admin = false) {
 
 export async function accountLabels(db) {
   await ensureProfileStorage(db);
-  const rows = await db.prepare(`SELECT a.id, a.name, a.active, a.role, p.original_name AS originalName FROM shelfrelay_accounts a
-    LEFT JOIN shelfrelay_profiles p ON p.account_id = a.id ORDER BY a.name, a.id`).all();
-  return rows.results;
+  await ensureRoles(db);
+  const rows = await db.prepare(`SELECT a.id, a.name, a.active, a.role, r.roles AS roleSet, p.original_name AS originalName FROM shelfrelay_accounts a
+    LEFT JOIN shelfrelay_profiles p ON p.account_id = a.id LEFT JOIN shelfrelay_role_sets r ON r.email = a.email ORDER BY a.name, a.id`).all();
+  return rows.results.map(withRoles);
 }
 
 async function rateLimit(request, db, purpose, email) {
