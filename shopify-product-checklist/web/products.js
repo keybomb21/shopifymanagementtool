@@ -71,12 +71,46 @@ export function productSections(product) {
 }
 const itemIds = new Set(allSections.flatMap(section => section.items.map(([id]) => id)));
 
+export const bundleComponentLimit = 30;
+export function componentReady(component) {
+  return Boolean(component.title.trim() && component.sku.trim() && Number.isInteger(component.quantity) && component.quantity > 0 && component.added && component.unlisted);
+}
+function normaliseComponents(values) {
+  if (!Array.isArray(values)) return [];
+  return values.slice(0, bundleComponentLimit).filter(value => value && typeof value === 'object').map(value => ({
+    title: typeof value.title === 'string' ? value.title.trim().slice(0,160) : '',
+    sku: typeof value.sku === 'string' ? value.sku.trim().slice(0,120) : '',
+    quantity: Number.isInteger(value.quantity) && value.quantity >= 1 && value.quantity <= 9999 ? value.quantity : 1,
+    added: value.added === true,
+    unlisted: value.added === true && value.unlisted === true
+  }));
+}
+function validComponents(values) {
+  return Array.isArray(values) && values.length <= bundleComponentLimit && values.every(value => value &&
+    typeof value.title === 'string' && value.title.length <= 160 &&
+    typeof value.sku === 'string' && value.sku.length <= 120 &&
+    Number.isInteger(value.quantity) && value.quantity >= 1 && value.quantity <= 9999 &&
+    typeof value.added === 'boolean' && typeof value.unlisted === 'boolean' && (!value.unlisted || value.added));
+}
+function normaliseComponentQa(values, components) {
+  return Array.isArray(values) ? components.map((component,index) => Boolean(componentReady(component) && values[index] === true)) : components.map(() => false);
+}
 export function checklistProgress(product, qa = false) {
   const items = productSections(product).flatMap(section => section.items);
   const checked = new Set(qa ? product.qaChecked : product.checked);
   const skipped = new Set(qa ? product.qaNotApplicable : product.notApplicable);
   const missing = items.filter(([id]) => !checked.has(id) && !skipped.has(id));
-  const applicable = items.length - items.filter(([id]) => skipped.has(id)).length;
+  let applicable = items.length - items.filter(([id]) => skipped.has(id)).length;
+  if (product.productKind === 'bundle') {
+    const components = product.bundleComponents ?? [];
+    applicable += Math.max(1, components.length);
+    if (!components.length) missing.push(['component-list', 'Add bundle component products']);
+    components.forEach((component,index) => {
+      if (!componentReady(component) || (qa && product.componentQa?.[index] !== true)) {
+        missing.push(['component-' + index, 'Component ' + (index+1) + (component.title ? ': ' + component.title : '') + (qa ? ' verification' : ' details and Unlisted status')]);
+      }
+    });
+  }
   return { applicable, checked: applicable - missing.length, missing, complete: !missing.length };
 }
 
@@ -172,6 +206,8 @@ export function normaliseProduct(product, labels = teamLabels) {
     id: product.id,
     name: product.name.slice(0, 160),
     productKind: product.productKind === 'bundle' ? 'bundle' : 'single',
+    bundleComponents: product.productKind === 'bundle' ? normaliseComponents(product.bundleComponents) : [],
+    componentQa: product.productKind === 'bundle' ? normaliseComponentQa(product.componentQa, normaliseComponents(product.bundleComponents)) : [],
     uploader: Object.hasOwn(labels, product.uploader) ? product.uploader : '',
     store: typeof product.store === 'string' && Object.hasOwn(storeLabels, product.store) ? product.store : '',
     shopifyStatus: Object.hasOwn(shopifyLabels, product.shopifyStatus) ? product.shopifyStatus : '',
@@ -212,6 +248,19 @@ export class ProductError extends Error {
 
 export function changeProduct(product, action, labels = teamLabels) {
   switch (action.type) {
+    case 'bundle-components': {
+      if (product.productKind !== 'bundle' || !validComponents(action.components)) throw new ProductError('Enter valid bundle component details (maximum 30).');
+      if (action.revision !== product.qaRevision) throw new ProductError('This bundle changed. Reopen the product before saving.',409);
+      const bundleComponents = normaliseComponents(action.components);
+      if (JSON.stringify(bundleComponents) === JSON.stringify(product.bundleComponents ?? [])) return product;
+      const invalidated = ['bundle-components','bundle-skus','bundle-availability','bundle-price','bundle-media'];
+      const remaining = values => values.filter(id => !invalidated.includes(id));
+      return { ...product, bundleComponents, componentQa: bundleComponents.map(() => false),
+        checked: remaining(product.checked), notApplicable: remaining(product.notApplicable),
+        qaChecked: remaining(product.qaChecked), qaNotApplicable: remaining(product.qaNotApplicable),
+        qaStatus: product.qaStatus === 'approved' ? 'pending' : product.qaStatus,
+        qaRevision: product.qaRevision + 1 };
+    }
     case 'name':
       if (typeof action.value !== 'string' || action.value.length > 160) break;
       return { ...product, name: action.value };
@@ -252,6 +301,11 @@ export function changeProduct(product, action, labels = teamLabels) {
       const comment = action.comment.trim();
       const reasons = action.type === 'qa-draft' ? normaliseReasons(action.reasons) : [];
       const draft = action.type === 'qa-draft' ? { qaDraft: { comment, reasons } } : { qaResponseDraft: comment };
+      if (action.type === 'qa-draft' && product.productKind === 'bundle' && action.componentQa !== undefined) {
+        if (!Array.isArray(action.componentQa) || action.componentQa.length !== product.bundleComponents.length || action.componentQa.some(value => typeof value !== 'boolean')) throw new ProductError('The component verification list is invalid.');
+        draft.componentQa = normaliseComponentQa(action.componentQa, product.bundleComponents);
+        if (product.qaStatus === 'approved' && !draft.componentQa.every(Boolean)) throw new ProductError('Save a new review decision before changing approved component verification.');
+      }
       return {
         ...product, ...draft, qaRevision: product.qaRevision + 1,
         qaHistory: [...product.qaHistory, qaLog(action, 'notes', product.qaStatus, comment, reasons)]
@@ -267,6 +321,7 @@ export function changeProduct(product, action, labels = teamLabels) {
         qaStatus: 'pending',
         qaChecked: [],
         qaNotApplicable: [],
+        componentQa: (product.bundleComponents ?? []).map(() => false),
         qaCheckedBy: '',
         qaReviewer: '',
         qaRevision: product.qaRevision + 1,
@@ -306,19 +361,25 @@ export function changeProduct(product, action, labels = teamLabels) {
       const qaChecked = action.qaChecked === undefined ? product.qaChecked : normaliseChecks(action.qaChecked);
       const skipped = action.qaNotApplicable === undefined ? product.qaNotApplicable : normaliseChecks(action.qaNotApplicable);
       const qaNotApplicable = skipped.filter(id => !qaChecked.includes(id));
+      if (action.componentQa !== undefined && (!Array.isArray(action.componentQa) ||
+        action.componentQa.length !== (product.bundleComponents ?? []).length || action.componentQa.some(value => typeof value !== 'boolean'))) {
+        throw new ProductError('The component verification list is invalid.');
+      }
+      const componentQa = normaliseComponentQa(action.componentQa ?? product.componentQa, product.bundleComponents ?? []);
       const comment = action.comment.trim();
       const reasons = action.reasons === undefined ? product.qaReasons : normaliseReasons(action.reasons);
       if (action.enforceReview && action.status === 'rework' && !comment && !reasons.length) {
         throw new ProductError('Select a rework reason or enter a note before sending this product back.');
       }
-      if (action.enforceReview && action.status === 'approved' && product.qaStatus !== 'approved') {
-        const { missing } = checklistProgress({ ...product, qaChecked, qaNotApplicable }, true);
+      if (action.enforceReview && action.status === 'approved' && (product.qaStatus !== 'approved' || product.productKind === 'bundle')) {
+        const { missing } = checklistProgress({ ...product, qaChecked, qaNotApplicable, componentQa }, true);
         if (missing.length) throw new ProductError('Complete the remaining QA checklist items before approving.');
       }
       return {
         ...product,
         qaChecked,
         qaNotApplicable,
+        componentQa,
         qaDraft: null,
         qaHistory: [...product.qaHistory, qaLog(action, 'review', action.status, comment, reasons)],
         qaCheckedBy: action.qaCheckedBy ?? product.qaCheckedBy,

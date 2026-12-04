@@ -1,5 +1,5 @@
 import { allSections, changeProduct, checklistProgress, isProductUploader, newProduct, normaliseProduct, noteLimit,
-  qaHistoryLabel, qaLabels, reworkReasons, shopifyLabels, storeLabels, teamLabels, templates, productSections, productKindLabels } from './products.js';
+  qaHistoryLabel, qaLabels, reworkReasons, shopifyLabels, storeLabels, teamLabels, templates, productSections, productKindLabels, componentReady, bundleComponentLimit } from './products.js';
 import { exportQaCsv, readProductCsv } from './csv.js';
 import { connectChangelog } from './changelog.js';
 import { connectProfiles, showMemberAvatar } from './profiles.js';
@@ -173,6 +173,7 @@ let pendingDeleteView = 'checklist';
 let reviewing = null;
 let qaDraft = new Set();
 let qaSkipped = new Set();
+let componentQaDraft = [];
 const reviewEdits = new Map();
 const responseEdits = new Map();
 let activeView = 'checklist';
@@ -557,8 +558,122 @@ function renderCheckGroups(views, product, qa, showUnchecked = false) {
   }
 }
 
+// Keep unsaved component edits isolated from background workspace refreshes.
+const componentDrafts = new Map();
+let componentSaving = false;
+const cloneComponents = values => (values ?? []).map(value => ({...value}));
+const blankComponent = () => ({title:'',sku:'',quantity:1,added:false,unlisted:false});
+function componentEditor(product) {
+  if (!componentDrafts.has(product.id)) componentDrafts.set(product.id,{revision:product.qaRevision, rows:cloneComponents(product.bundleComponents), dirty:false});
+  return componentDrafts.get(product.id);
+}
+function componentNode(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+function componentMetrics(draft) {
+  select('#bundle-count').textContent = draft.rows.length;
+  select('#bundle-quantity').textContent = draft.rows.reduce((total,c)=>total+(Number.isInteger(c.quantity)?c.quantity:0),0);
+  select('#bundle-complete').textContent = draft.rows.filter(componentReady).length + ' / ' + draft.rows.length;
+  select('#bundle-save').disabled = componentSaving || !draft.dirty;
+  select('#bundle-discard').disabled = componentSaving || !draft.dirty;
+}
+function renderBundleEditor(product, force = false) {
+  const panel = select('#bundle-component-panel');
+  panel.hidden = product?.productKind !== 'bundle';
+  if (panel.hidden) return;
+  let draft = componentEditor(product);
+  if (!draft.dirty && draft.revision !== product.qaRevision) {
+    componentDrafts.delete(product.id);draft=componentEditor(product);
+  }
+  const rows = select('#bundle-component-rows');
+  const signature = product.id + ':' + draft.revision + ':' + JSON.stringify(draft.rows);
+  // Avoid replacing an input while someone is typing, including during quiet refreshes.
+  if (!force && (rows.dataset.signature === signature || (rows.dataset.product === product.id && draft.dirty))) {
+    componentMetrics(draft);return;
+  }
+  rows.dataset.product=product.id;rows.dataset.signature=signature;
+  select('#bundle-count-input').value = Math.max(1,draft.rows.length);
+  select('#bundle-add').disabled = draft.rows.length >= bundleComponentLimit || componentSaving;
+  const message = select('#bundle-save-feedback');
+  if (!draft.dirty && !componentSaving) message.textContent='';
+  const dirty = () => {draft.dirty=true;message.textContent='Unsaved component changes';componentMetrics(draft);};
+  rows.replaceChildren(...draft.rows.map((component,index)=>{
+    const card=componentNode('div',undefined,'bundle-component-row');
+    const head=componentNode('div',undefined,'bundle-row-head');
+    head.append(componentNode('strong','Component '+(index+1)));
+    const remove=componentNode('button','Remove','button bundle-remove');remove.type='button';remove.disabled=componentSaving;
+    remove.addEventListener('click',()=>{if(componentSaving)return;if((component.title||component.sku||component.added||component.unlisted)&&!confirm('Remove this component from the bundle checklist?'))return;draft.rows.splice(index,1);dirty();renderBundleEditor(product,true);});
+    head.append(remove);card.append(head);
+    const fields=componentNode('div',undefined,'bundle-component-fields');
+    for(const [key,label,type,max] of [['title','Product title','text',160],['sku','Component SKU','text',120],['quantity','Quantity','number',9999]]) {
+      const wrapper=componentNode('label',undefined,'bundle-field');wrapper.append(componentNode('span',label,'field-label'));
+      const input=componentNode('input',undefined,'field-control');input.type=type;input.value=component[key];input.disabled=componentSaving;
+      if(type==='number'){input.min='1';input.max=String(max);input.step='1';}else{input.maxLength=max;input.placeholder=key==='title'?'Enter product title':'Enter SKU';}
+      input.addEventListener('input',()=>{component[key]=type==='number'?(input.value===''?0:Number(input.value)):input.value;dirty();});
+      wrapper.append(input);fields.append(wrapper);
+    }
+    card.append(fields);
+    const checks=componentNode('div',undefined,'bundle-component-checks');
+    let unlistedBox;
+    for(const [key,label] of [['added','Product added to Shopify'],['unlisted','Product marked as Unlisted in Shopify']]){
+      const wrapper=componentNode('label');const box=componentNode('input');box.type='checkbox';box.checked=component[key];box.disabled=componentSaving||(key==='unlisted'&&!component.added);
+      if(key==='unlisted')unlistedBox=box;
+      box.addEventListener('change',()=>{component[key]=box.checked;if(key==='added'&&!box.checked){component.unlisted=false;unlistedBox.checked=false;}unlistedBox.disabled=!component.added||componentSaving;dirty();});
+      wrapper.append(box,componentNode('span',label));checks.append(wrapper);
+    }
+    card.append(checks);return card;
+  }));
+  if(!draft.rows.length) rows.append(componentNode('p','No components yet. Add a component or set the number of component products.','bundle-hint'));
+  componentMetrics(draft);
+}
+function resizeComponents(count) {
+  const product=currentProduct();if(!product||product.productKind!=='bundle'||componentSaving)return;
+  if(!Number.isInteger(count)||count<1||count>bundleComponentLimit){select('#bundle-save-feedback').textContent='Enter a whole number between 1 and '+bundleComponentLimit+'.';return;}
+  const draft=componentEditor(product);
+  if(count<draft.rows.length&&draft.rows.slice(count).some(c=>c.title||c.sku||c.added||c.unlisted)&&!confirm('Remove the extra component rows and their details?'))return;
+  if(count===draft.rows.length)return;
+  draft.rows=draft.rows.slice(0,count);
+  while(draft.rows.length<count)draft.rows.push(blankComponent());
+  draft.dirty=true;renderBundleEditor(product,true);select('#bundle-save-feedback').textContent='Unsaved component changes';
+}
+select('#bundle-add').addEventListener('click',()=>{const product=currentProduct();if(product?.productKind==='bundle')resizeComponents(componentEditor(product).rows.length+1);});
+select('#bundle-set-count').addEventListener('click',()=>resizeComponents(Number(select('#bundle-count-input').value)));
+select('#bundle-discard').addEventListener('click',()=>{const product=currentProduct();if(!product||componentSaving)return;componentDrafts.delete(product.id);renderBundleEditor(product,true);});
+select('#bundle-save').addEventListener('click',async()=>{
+  const product=currentProduct();if(!product||product.productKind!=='bundle'||componentSaving)return;
+  const draft=componentEditor(product),message=select('#bundle-save-feedback');
+  if(!draft.dirty)return;
+  if(draft.rows.some(c=>!Number.isInteger(c.quantity)||c.quantity<1||c.quantity>9999)){message.textContent='Enter a quantity between 1 and 9,999 for each component.';return;}
+  componentSaving=true;renderBundleEditor(product,true);message.textContent='Saving components…';
+  try{
+    await commit({type:'bundle-components',id:product.id,revision:draft.revision,components:cloneComponents(draft.rows)});
+    componentDrafts.delete(product.id);
+    if(currentProduct()?.id===product.id){componentSaving=false;renderBundleEditor(currentProduct(),true);message.textContent='Components saved.';}
+  }catch(error){message.textContent=error.message;}
+  finally{componentSaving=false;if(currentProduct()?.id===product.id){const feedback=message.textContent;renderBundleEditor(currentProduct(),true);message.textContent=feedback;}}
+});
+function renderBundleQa(product) {
+  const panel=select('#bundle-qa-panel');panel.hidden=product?.productKind!=='bundle';if(panel.hidden)return;
+  const rows=product.bundleComponents??[];
+  select('#bundle-qa-count').textContent=rows.filter((c,i)=>componentReady(c)&&componentQaDraft[i]).length+' / '+rows.length+' verified';
+  select('#bundle-qa-rows').replaceChildren(...rows.map((component,index)=>{
+    const card=componentNode('div',undefined,'bundle-component-row');
+    card.append(componentNode('strong','Component '+(index+1)+' · '+(component.title||'Title missing')));
+    card.append(componentNode('p','SKU: '+(component.sku||'Not entered')+' · Quantity: '+component.quantity,'bundle-hint'));
+    card.append(componentNode('p','Added to Shopify: '+(component.added?'Confirmed':'Not confirmed')+' · Unlisted: '+(component.unlisted?'Confirmed':'Not confirmed'),'bundle-hint'));
+    const wrapper=componentNode('label',undefined,'bundle-verify');const box=componentNode('input');box.type='checkbox';box.checked=Boolean(componentQaDraft[index]&&componentReady(component));box.disabled=!componentReady(component);
+    box.addEventListener('change',()=>{componentQaDraft[index]=box.checked;renderQAChecklist();const replacement=select('#bundle-qa-rows').querySelectorAll('input')[index];replacement?.focus({preventScroll:true});});
+    wrapper.append(box,componentNode('span','I have independently verified this component'));card.append(wrapper);return card;
+  }));
+  if(!rows.length)select('#bundle-qa-rows').append(componentNode('p','No components have been saved. Ask the uploader to complete the bundle component checklist.','bundle-hint'));
+}
+
 function renderQAChecklist() {
-  const product = { ...reviewing, qaChecked: qaDraft, qaNotApplicable: qaSkipped };
+  const product = { ...reviewing, qaChecked: qaDraft, qaNotApplicable: qaSkipped, componentQa: componentQaDraft };
+  renderBundleQa(product);
   renderCheckGroups(qaGroupViews, product, true, qaFilterUnchecked.checked);
   const progress = checklistProgress(product, true);
   qaChecklistProgress.textContent = progressText(progress);
@@ -656,6 +771,7 @@ function renderActiveProduct({ preserveName = false } = {}) {
     renderReasons(select('#published-rework-tags'), product.qaReasons);
     renderHistory(select('#product-qa-history'), product);
   }
+  renderBundleEditor(product);
   renderChecklist();
 }
 
@@ -1618,6 +1734,7 @@ function openReview(product, write = true) {
   state.activeId = product.id;
   qaDraft = new Set(product.qaChecked);
   qaSkipped = new Set(product.qaNotApplicable);
+  componentQaDraft = [...(product.componentQa ?? [])];
   qaFilterUnchecked.checked = false;
   reviewAssignee.value = product.qaAssignee;
   assignmentFeedback.textContent = '';
@@ -1640,7 +1757,7 @@ function openReview(product, write = true) {
 
 qaRows.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
-  if (!button || !handlePageLink(event, button)) return;
+  if (!button || button.dataset.action === 'bulk-select' || !handlePageLink(event, button)) return;
   const product = state.products.find(item => item.id === button.dataset.id);
   if (!product) return;
   if (button.dataset.action === 'rework') showReworkPreview(product.id);
@@ -1702,8 +1819,8 @@ async function saveReview(type) {
   const comment = reviewNote.value;
   const reasons = selectedReasons();
   if (type === 'review') {
-    const progress = checklistProgress({ ...reviewing, qaChecked: qaDraft, qaNotApplicable: qaSkipped }, true);
-    if (reviewStatus.value === 'approved' && reviewing.qaStatus !== 'approved' && !progress.complete) {
+    const progress = checklistProgress({ ...reviewing, qaChecked: qaDraft, qaNotApplicable: qaSkipped, componentQa: componentQaDraft }, true);
+    if (reviewStatus.value === 'approved' && (reviewing.qaStatus !== 'approved' || reviewing.productKind === 'bundle') && !progress.complete) {
       reviewError.textContent = 'Complete the remaining QA checklist items before approving.';
     } else if (reviewStatus.value === 'rework' && !comment.trim() && !reasons.length) {
       reviewError.textContent = 'Select a rework reason or enter a note before sending this product back.';
@@ -1717,17 +1834,19 @@ async function saveReview(type) {
   }
   reviewSave.disabled = reviewDraftButton.disabled = true;
   const review = {
-    status: reviewStatus.value, qaChecked: [...qaDraft], qaNotApplicable: [...qaSkipped],
+    status: reviewStatus.value, qaChecked: [...qaDraft], qaNotApplicable: [...qaSkipped], componentQa: [...componentQaDraft],
     qaCheckedBy: checkedBySelect.value, reviewer: checkedBySelect.value || reviewing.qaReviewer,
     enforceReview: true
   };
   try {
     await commit({ type, id, revision: qaRevision, comment, reasons,
-      ...(type === 'review' ? review : { authoredBy: workspaceViewer?.id }) });
+      ...(type === 'review' ? review : { authoredBy: workspaceViewer?.id, componentQa: [...componentQaDraft] }) });
     reviewEdits.delete(id);
     if (!showingReview || reviewing !== currentReview) return;
     reviewing = state.products.find(product => product.id === id);
     if (!reviewing) return;
+    componentQaDraft = [...(reviewing.componentQa ?? [])];
+    renderQAChecklist();
     renderDetailHeading('review', reviewing);
     renderHistory(select('#review-qa-history'), reviewing);
     reviewFeedback.textContent = type === 'qa-draft' ? 'Draft saved to QA history.' :

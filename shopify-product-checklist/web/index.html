@@ -483,6 +483,14 @@
           </section>
         </div>
 
+        <section class="card bundle-component-panel" id="bundle-component-panel" aria-labelledby="bundle-component-heading" hidden>
+          <div class="bundle-component-heading"><div><p class="bundle-eyebrow">BUNDLE MANAGEMENT</p><h2 id="bundle-component-heading">Bundle components</h2><p>Record each distinct Shopify product and its quantity in this set.</p></div><button type="button" class="button" id="bundle-add">+ Add component</button></div>
+          <div class="bundle-metrics"><div><span>Component products</span><strong id="bundle-count">0</strong></div><div><span>Total quantity</span><strong id="bundle-quantity">0</strong></div><div><span>Complete</span><strong id="bundle-complete">0 / 0</strong></div></div>
+          <div class="bundle-count-control"><label class="field-label" for="bundle-count-input">Number of component products</label><div><input class="field-control" id="bundle-count-input" type="number" min="1" max="30" step="1" value="1"><button class="button" type="button" id="bundle-set-count">Set number</button></div><small>Use one row per distinct product or variant. Enter the quantity for repeated items.</small></div>
+          <div id="bundle-component-rows" class="bundle-component-rows"></div>
+          <p class="bundle-hint">Confirm both Shopify checks only after completing them in Shopify. These checkboxes do not change Shopify status.</p>
+          <div class="bundle-actions"><p id="bundle-save-feedback" role="status"></p><button class="button" id="bundle-discard" type="button" disabled>Discard changes</button><button class="button button-primary" id="bundle-save" type="button" disabled>Save components</button></div>
+        </section>
         <section aria-labelledby="checklist-heading">
           <div class="checklist-head">
             <h2 id="checklist-heading">Checklist</h2>
@@ -528,6 +536,10 @@
       </div>
       </div>
       <p class="review-identity" id="review-identity" hidden></p>
+      </section>
+      <section class="card bundle-component-panel" id="bundle-qa-panel" aria-labelledby="bundle-qa-heading" hidden>
+        <div class="bundle-component-heading"><div><p class="bundle-eyebrow">COMPONENT VERIFICATION</p><h2 id="bundle-qa-heading">Bundle component QA</h2><p>Independently verify the product title, SKU, quantity, Shopify creation and Unlisted status for each component.</p></div><strong id="bundle-qa-count" role="status"></strong></div>
+        <div class="bundle-component-rows" id="bundle-qa-rows"></div>
       </section>
       <section class="card review-checklist" aria-labelledby="qa-checklist-heading">
         <div class="checklist-head">
