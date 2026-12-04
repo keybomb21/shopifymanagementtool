@@ -321,8 +321,8 @@ function marketingAccess(viewer = workspaceViewer) {
   return accountMode && Boolean(viewer && (viewer.role === 'admin' || (viewer.roles ?? [viewer.role]).includes('marketing')));
 }
 function allowedView(view) {
-  if (!accountMode) return ['marketing','dashboard'].includes(view) ? defaultView() : view;
-  if (!workspaceViewer || view === 'dashboard') return view;
+  if (!accountMode) return ['marketing','dashboard','faq'].includes(view) ? defaultView() : view;
+  if (!workspaceViewer || view === 'dashboard' || view === 'faq') return view;
   if (view === 'marketing' && !marketingAccess()) return 'dashboard';
   if (view !== 'marketing' && !productAccess()) return 'dashboard';
   return view;
@@ -331,9 +331,9 @@ function allowedView(view) {
 function readRoute() {
   const query = new URLSearchParams(location.search);
   const view = query.get('view');
-  const requested = ['qa', 'checklist', 'marketing', 'dashboard'].includes(view) ? view : query.has('product') ? 'checklist' : defaultView();
+  const requested = ['qa', 'checklist', 'marketing', 'dashboard', 'faq'].includes(view) ? view : query.has('product') ? 'checklist' : defaultView();
   const allowed = allowedView(requested);
-  return { view: allowed, id: ['marketing','dashboard'].includes(allowed) || requested !== allowed ? null : query.get('product') };
+  return { view: allowed, id: ['marketing','dashboard','faq'].includes(allowed) || requested !== allowed ? null : query.get('product') };
 }
 
 function relativeUrl(url) {
@@ -350,7 +350,7 @@ function pageUrl(view, id = null) {
 }
 
 function queueContainer(view) {
-  if (['marketing','dashboard'].includes(view)) return null;
+  if (['marketing','dashboard','faq'].includes(view)) return null;
   return select(view === 'qa' ? '#qa-view .queue-scroll' : '#checklist-view .queue-scroll');
 }
 
@@ -408,7 +408,7 @@ function openProduct(id, focusName = false, write = true) {
 
 function restoreRoute(focusId = null) {
   const { view, id } = readRoute();
-  if (['marketing','dashboard'].includes(view)) {
+  if (['marketing','dashboard','faq'].includes(view)) {
     writeRoute(view, null, true);
     showQueue(view, { restore: true });
     return;
@@ -684,12 +684,13 @@ function renderContextSidebar() {
   const qa = available && view === 'qa' && productAccess();
   const dashboard = signedIn && view === 'dashboard';
   const marketing = signedIn && view === 'marketing' && marketingAccess();
+  const faq = signedIn && view === 'faq';
   select('.sidebar').hidden = false;
   productNav.hidden = !checklist;
   marketingNav.hidden = !marketing;
-  shortcuts.hidden = !(checklist || qa || dashboard);
+  shortcuts.hidden = !(checklist || qa || dashboard || faq);
   select('#sidebar-product-search').hidden = !accountMode;
-  select('.brand-context').textContent = !accountMode ? 'Shopify checklist' : ({dashboard:'Daily overview',checklist:'Product checklist',qa:'Quality assurance',marketing:'Marketing & Paid Ads'})[view] ?? 'Team workspace';
+  select('.brand-context').textContent = !accountMode ? 'Shopify checklist' : ({dashboard:'Daily overview',checklist:'Product checklist',qa:'Quality assurance',marketing:'Marketing & Paid Ads',faq:'Help centre'})[view] ?? 'Team workspace';
   if (marketing || shortcuts.hidden) return;
   if (checklist && !accountMode) { shortcuts.hidden=true; return; }
   const named = state.products.filter(p => p.name.trim());
@@ -699,7 +700,12 @@ function renderContextSidebar() {
   const controls = [];
   const group = (label, entries) => sections.push({label,entries});
   const item = (key,label,value,selected,action) => {controls.push(action);return {key,label,value,selected,actionIndex:controls.length-1};};
-  if (dashboard) {
+  if (faq) {
+    group('Help centre', [...document.querySelectorAll('[data-faq-filter]')].map(button =>
+      item('faq-'+button.dataset.faqFilter,button.textContent,null,button.getAttribute('aria-pressed')==='true',()=>{
+        button.click();select('#faq-heading').scrollIntoView({block:'start'});
+      })));
+  } else if (dashboard) {
     const v=workspaceViewer;
     const assigned=named.filter(p=>p.qaAssignee===v.id);
     const mine=named.filter(p=>isProductUploader(p,v,teamLabels));
@@ -766,7 +772,7 @@ function renderContextSidebar() {
 }
 
 function animateWorkspaceEntry(view) {
-  const page = [select('#dashboard-view'), select('#checklist-view'), qaView, select('#marketing-view'), productPage, reviewPage].find(node=>node && !node.hidden);
+  const page = [select('#dashboard-view'), select('#checklist-view'), qaView, select('#marketing-view'), select('#faq-view'), productPage, reviewPage].find(node=>node && !node.hidden);
   if (!page || !teamGate.hidden) {
     cancelEntrance(motionSurfaces);motionSurfaces=[];lastMotionPage='';lastMotionTab='';return;
   }
@@ -779,6 +785,7 @@ function animateWorkspaceEntry(view) {
       'checklist-view':['.page-heading','.upload-filters'],
       'qa-view':['.page-heading','.qa-filter-bar','.qa-table-top'],
       'marketing-view':['.page-heading','.mk-section-heading','.mk-toolbar'],
+      'faq-view':['.faq-hero','.faq-toolbar'],
       'product-page':['.detail-header','.progress-card'],
       'review-page':['.detail-header','.review-information']
     };
@@ -793,8 +800,9 @@ function animateWorkspaceEntry(view) {
         tabIndicator=document.createElement('span');tabIndicator.className='sr-tab-indicator';tabIndicator.setAttribute('aria-hidden','true');
         select('.view-switch').classList.add('has-sliding-indicator');
       }
+      tabIndicator.hidden=false;
       moveTabIndicator(selected,tabIndicator);
-    }
+    } else if(tabIndicator) tabIndicator.hidden=true;
     // Move the small visible menu as one group instead of animating every row.
     const group=view==='marketing'?select('#sidebar-marketing .mk-nav-group'):select('#sidebar-shortcuts .sidebar-group');
     animateEntrance([group],{duration:260,distance:-7,stagger:0,limit:1,opacity:.58,axis:'X'});
@@ -813,12 +821,14 @@ function showView(view, productDetail = false) {
   const canView = teamGate.hidden && (!accountMode || productAccess());
   const marketingVisible = teamGate.hidden && view === 'marketing' && marketingAccess();
   const dashboardVisible = teamGate.hidden && view === 'dashboard' && accountMode && Boolean(workspaceViewer);
+  const faqVisible = teamGate.hidden && view === 'faq' && accountMode && Boolean(workspaceViewer);
+  select('#faq-view').hidden = !faqVisible;
   const dashboardPage = select('#dashboard-view');
   const enteringDashboard = dashboardVisible && dashboardPage.hidden;
   select('#marketing-view').hidden = !marketingVisible;
   dashboardPage.hidden = !dashboardVisible;
   select('.layout').classList.remove('marketing-page');
-  if (accountMode) newButton.hidden = marketingVisible || dashboardVisible || !productAccess();
+  if (accountMode) newButton.hidden = marketingVisible || dashboardVisible || faqVisible || !productAccess();
   if (marketingVisible && (previousView !== view || !marketingWorkspace?.loaded())) marketingWorkspace?.load();
   if (dashboardVisible) {
     if (enteringDashboard) dashboardWorkspace?.enter();
@@ -1951,8 +1961,10 @@ function setAccountPermissions(viewer) {
     writeRoute(next, null, true);
     showView(next);
   }
-  newButton.hidden = !hasProducts || ['marketing','dashboard'].includes(activeView);
+  newButton.hidden = !hasProducts || ['marketing','dashboard','faq'].includes(activeView);
   select('#member-actions').hidden = !viewer;
+  select('#open-faq').hidden = !viewer;
+  select('#workspace-footer').hidden = !viewer;
   select('#account-menu-name').textContent = viewer ? viewer.name + ' · ' + assigned.map(role => ({ admin: 'Administrator', 'product-manager': 'Product Manager', marketing: 'Social Media / Paid Ads' })[role]).filter(Boolean).join(', ') : '';
   select('#account-menu-name').title = select('#account-menu-name').textContent;
   showMemberAvatar(viewer);
@@ -1964,6 +1976,52 @@ function setAccountPermissions(viewer) {
   if (!admin) select('#accounts-dialog').close();
 }
 
+// Help content is static, searchable and accessible without a backend request.
+function connectFaq() {
+  const search = select('#faq-search');
+  const buttons = [...document.querySelectorAll('[data-faq-filter]')];
+  const sections = [...document.querySelectorAll('[data-faq-category]')];
+  const clear = select('#faq-clear');
+  let category = 'all';
+  function render() {
+    const query = search.value.trim().toLocaleLowerCase();
+    const words = query.split(/\s+/).filter(Boolean);
+    let total = 0;
+    for (const section of sections) {
+      const categoryMatches = category === 'all' || category === section.dataset.faqCategory;
+      let count = 0;
+      for (const item of section.querySelectorAll('.faq-item')) {
+        const searchable = item.textContent.toLocaleLowerCase();
+        item.hidden = !categoryMatches || !words.every(word => searchable.includes(word));
+        if (!item.hidden) count++;
+      }
+      section.hidden = count === 0;
+      total += count;
+    }
+    for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.faqFilter === category));
+    select('#faq-result-count').textContent = total + (total === 1 ? ' answer' : ' answers');
+    select('#faq-empty').hidden = total !== 0;
+    clear.hidden = !query && category === 'all';
+    if (activeView === 'faq') renderContextSidebar();
+  }
+  search.addEventListener('input',render);
+  for (const button of buttons) button.addEventListener('click',()=>{category=button.dataset.faqFilter;render();});
+  clear.addEventListener('click',()=>{search.value='';category='all';render();search.focus();});
+  const open = () => {
+    if (!accountMode || !workspaceViewer) return;
+    rememberQueuePosition();
+    writeRoute('faq');showQueue('faq');
+    select('#faq-heading').focus({preventScroll:true});
+  };
+  select('#open-faq').addEventListener('click',open);
+  select('#footer-faq').addEventListener('click',open);
+  select('#footer-changelog').addEventListener('click',()=>select('#open-changelog').click());
+  select('#faq-directory').addEventListener('click',()=>select('#open-directory').click());
+  for (const year of document.querySelectorAll('[data-copyright-year]')) year.textContent=String(new Date().getFullYear());
+  render();
+}
+
+connectFaq();
 renderProductList();
 renderActiveProduct();
 if (accountMode) {
