@@ -51,11 +51,28 @@ export const templates = {
   outdoor: { name: 'Outdoor furniture', sections: [...sections, furnitureSpecs] },
   clearance: { name: 'Clearance furniture', sections: [...sections, clearanceDetails] }
 };
-export const allSections = [...sections, furnitureSpecs, clearanceDetails];
+const bundleDetails = {
+  id: 'bundle-details',
+  title: 'Bundle requirements',
+  icon: 'clipboard',
+  items: [
+    ['bundle-components', 'Included products and quantities', 'Verify every included item and quantity against the bundle listing.'],
+    ['bundle-skus', 'Component SKUs and variants', 'Confirm component SKUs, colours and variants match the intended bundle.'],
+    ['bundle-availability', 'Bundle stock availability', 'Verify component availability and the number of complete sets available at the relevant location.'],
+    ['bundle-price', 'Bundle pricing', 'Check the total bundle price and any discount against the included items.'],
+    ['bundle-media', 'Bundle imagery and inclusions', 'Confirm the imagery and description accurately represent the complete set.']
+  ]
+};
+export const productKindLabels = { single: 'Single Product', bundle: 'Bundled Product' };
+export const allSections = [...sections, furnitureSpecs, clearanceDetails, bundleDetails];
+export function productSections(product) {
+  const base = templates[product.template]?.sections ?? sections;
+  return product.productKind === 'bundle' ? [...base, bundleDetails] : base;
+}
 const itemIds = new Set(allSections.flatMap(section => section.items.map(([id]) => id)));
 
 export function checklistProgress(product, qa = false) {
-  const items = templates[product.template]?.sections.flatMap(section => section.items) ?? sections.flatMap(section => section.items);
+  const items = productSections(product).flatMap(section => section.items);
   const checked = new Set(qa ? product.qaChecked : product.checked);
   const skipped = new Set(qa ? product.qaNotApplicable : product.notApplicable);
   const missing = items.filter(([id]) => !checked.has(id) && !skipped.has(id));
@@ -154,6 +171,7 @@ export function normaliseProduct(product, labels = teamLabels) {
   return {
     id: product.id,
     name: product.name.slice(0, 160),
+    productKind: product.productKind === 'bundle' ? 'bundle' : 'single',
     uploader: Object.hasOwn(labels, product.uploader) ? product.uploader : '',
     store: typeof product.store === 'string' && Object.hasOwn(storeLabels, product.store) ? product.store : '',
     shopifyStatus: Object.hasOwn(shopifyLabels, product.shopifyStatus) ? product.shopifyStatus : '',
@@ -179,8 +197,9 @@ export function normaliseProduct(product, labels = teamLabels) {
   };
 }
 
-export function newProduct(id = crypto.randomUUID()) {
-  return normaliseProduct({ id, name: '' });
+export function newProduct(id = crypto.randomUUID(), productKind = 'single') {
+  if (!Object.hasOwn(productKindLabels, productKind)) throw new ProductError('Choose Single Product or Bundled Product.');
+  return normaliseProduct({ id, name: '', productKind });
 }
 
 export class ProductError extends Error {

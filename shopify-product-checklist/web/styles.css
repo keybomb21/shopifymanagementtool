@@ -2016,3 +2016,18 @@ dialog::backdrop{backdrop-filter:none}
 .faq-support>div{flex:1 1 280px;min-width:0}
 @media(max-width:1180px){.content{min-height:calc(100dvh - 120px)}.faq-search-box{max-width:none}.faq-categories button,.workspace-footer nav button{min-height:44px}}
 @media(max-width:540px){.faq-hero{padding:20px;gap:18px}.faq-hero-copy,.faq-search-box{flex-basis:100%}.faq-hero h1{font-size:1.7rem}.faq-categories{gap:6px}.faq-categories button{flex:1 1 auto;padding:7px 9px;font-size:.78rem}.faq-category-heading{padding:15px}.faq-item summary{padding:13px 15px}.faq-answer{padding:0 15px 15px}.workspace-footer{align-items:flex-start;gap:8px;padding-top:18px}.workspace-footer nav{flex-basis:100%;gap:16px;padding-left:35px}}
+
+/* Product creation: single listings and bundled sets. */
+#new-product-kind-dialog{width:min(520px,calc(100% - 28px));max-height:calc(100dvh - 28px);overflow:auto}
+.product-kind-options{display:grid;gap:10px;padding:0;margin:20px 0;border:0;min-width:0}
+.product-kind-option{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:11px;padding:15px;cursor:pointer;min-width:0;background:var(--paper)}
+.product-kind-option:has(input:checked){border-color:var(--green);background:var(--mist);box-shadow:0 0 0 1px var(--green)}
+.product-kind-option input{flex:none;width:19px;height:19px;accent-color:var(--green);margin:0}
+.product-kind-option .kind-icon{display:grid;place-items:center;flex:none;width:39px;height:39px;border-radius:9px;background:#e1eee4;color:var(--green)}
+.kind-icon svg{width:23px;height:23px}
+.product-kind-option strong{display:block;font-size:.91rem;color:var(--forest)}
+.product-kind-option small{display:block;font-size:.79rem;color:var(--muted);line-height:1.5;margin-top:4px}
+.product-kind-badge{display:inline-block;width:fit-content;max-width:100%;font-size:.72rem;font-weight:600;border-radius:6px;padding:3px 7px;background:var(--surface);border:1px solid var(--line);color:var(--muted);white-space:normal}
+.product-kind-badge[data-kind=bundle]{background:#e5f0e7;border-color:#bad2c0;color:var(--green)}
+.row-product-kind{display:block;margin-top:5px}
+@media(max-width:540px){.product-kind-option{padding:12px;gap:9px}.product-kind-option .kind-icon{width:32px;height:32px}.product-kind-option strong{font-size:.86rem}#new-product-kind-dialog .dialog-actions button{flex:1;min-height:44px}}

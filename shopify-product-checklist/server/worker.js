@@ -104,7 +104,7 @@ async function updateWorkspace(db, key, action, viewer, labels = teamLabels, mem
   if (!validProductId(action.id)) throw new ProductError('Choose a product to update.');
   if (action.type === 'add') {
     await db.prepare('INSERT OR IGNORE INTO qa_products (workspace_key, id, product, added_at) VALUES (?, ?, ?, ?)')
-      .bind(key, action.id, JSON.stringify({ ...newProduct(action.id), uploader: viewer?.id ?? '' }), Date.now()).run();
+      .bind(key, action.id, JSON.stringify({ ...newProduct(action.id, action.productKind ?? 'single'), uploader: viewer?.id ?? '' }), Date.now()).run();
     return;
   }
   if (action.type === 'delete') {

@@ -1,5 +1,5 @@
 import { allSections, changeProduct, checklistProgress, isProductUploader, newProduct, normaliseProduct, noteLimit,
-  qaHistoryLabel, qaLabels, reworkReasons, shopifyLabels, storeLabels, teamLabels, templates } from './products.js';
+  qaHistoryLabel, qaLabels, reworkReasons, shopifyLabels, storeLabels, teamLabels, templates, productSections, productKindLabels } from './products.js';
 import { exportQaCsv, readProductCsv } from './csv.js';
 import { connectChangelog } from './changelog.js';
 import { connectProfiles, showMemberAvatar } from './profiles.js';
@@ -446,6 +446,9 @@ function renderDetailHeading(view, product) {
   sku.textContent = product.sku;
   sku.hidden = !product.sku;
   setStatusBadge(select(review ? '#review-badge' : '#product-badge'), product.qaStatus);
+  const kind = select(review ? '#review-kind' : '#product-kind');
+  kind.textContent = productKindLabels[product.productKind] ?? productKindLabels.single;
+  kind.dataset.kind = product.productKind ?? 'single';
 }
 
 function renderReasons(list, reasons = []) {
@@ -532,7 +535,7 @@ const qaGroupViews = createChecklist(qaChecklist, 'qa-', (type, id, control, sel
 });
 
 function renderCheckGroups(views, product, qa, showUnchecked = false) {
-  const activeSections = new Set(templates[product.template].sections.map(section => section.id));
+  const activeSections = new Set(productSections(product).map(section => section.id));
   const checked = new Set(qa ? product.qaChecked : product.checked);
   const skipped = new Set(qa ? product.qaNotApplicable : product.notApplicable);
   for (const { sectionId, group, rows, count } of views) {
@@ -865,6 +868,8 @@ function showRowSku(row, product) {
   sku.hidden = !product.sku;
   sku.textContent = product.sku;
   sku.title = product.sku;
+  const kind = row.querySelector('.row-product-kind');
+  if (kind) { kind.textContent = productKindLabels[product.productKind] ?? productKindLabels.single; kind.dataset.kind = product.productKind ?? 'single'; }
 }
 
 function renderUploadTable() {
@@ -1356,7 +1361,7 @@ async function refreshWorkspace({ quiet = false } = {}) {
 async function commit(action, activeId, path = '/api/workspace', method = 'PATCH') {
   if (!sharedWorkspace()) {
     let products;
-    if (action.type === 'add') products = [newProduct(action.id), ...state.products];
+    if (action.type === 'add') products = [newProduct(action.id, action.productKind ?? 'single'), ...state.products];
     else if (action.type === 'delete') products = state.products.filter(product => product.id !== action.id);
     else {
       products = state.products.map(product => product.id === action.id ? changeProduct(product, action) : product);
@@ -1441,16 +1446,44 @@ productsList.addEventListener('click', event => {
   if (button) openProduct(button.dataset.id);
 });
 
-newButton.addEventListener('click', async () => {
-  newButton.disabled = true;
-  const product = newProduct();
+const kindDialog = select('#new-product-kind-dialog');
+const kindForm = select('#new-product-kind-form');
+const kindSubmit = select('#new-product-kind-submit');
+const kindCancel = select('#new-product-kind-cancel');
+const kindError = select('#new-product-kind-error');
+let creatingProduct = false;
+newButton.addEventListener('click', () => {
+  if (creatingProduct || (accountMode && (!workspaceReady || !productAccess()))) return;
+  kindForm.reset();
+  kindError.hidden = true;
+  kindDialog.showModal();
+});
+kindCancel.addEventListener('click', () => { if (!creatingProduct) kindDialog.close(); });
+kindDialog.addEventListener('cancel', event => { if (creatingProduct) event.preventDefault(); });
+kindForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (creatingProduct || !kindDialog.open || (accountMode && (!workspaceReady || !productAccess()))) return;
+  const kind = new FormData(kindForm).get('productKind');
+  if (!Object.hasOwn(productKindLabels, kind)) return;
+  creatingProduct = true;
+  newButton.disabled = kindSubmit.disabled = kindCancel.disabled = true;
+  for (const radio of kindForm.querySelectorAll('input')) radio.disabled = true;
+  kindSubmit.textContent = 'Creating…';
+  kindError.hidden = true;
   try {
-    await commit({ type: 'add', id: product.id }, product.id);
+    const product = newProduct(undefined, kind);
+    await commit({ type: 'add', id: product.id, productKind: kind }, product.id);
+    kindDialog.close();
     openProduct(product.id, true);
   } catch (error) {
+    kindError.textContent = error.message;
+    kindError.hidden = false;
     setSaveStatus(error.message, { error: true });
   } finally {
-    newButton.disabled = false;
+    creatingProduct = false;
+    newButton.disabled = kindSubmit.disabled = kindCancel.disabled = false;
+    for (const radio of kindForm.querySelectorAll('input')) radio.disabled = false;
+    kindSubmit.textContent = 'Create product';
   }
 });
 

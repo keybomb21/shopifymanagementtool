@@ -397,7 +397,7 @@
           <header class="detail-header">
             <a class="button detail-back" id="all-products" href="/">← Back to product list</a>
             <h1 id="product-heading" tabindex="-1"></h1>
-            <div class="detail-meta"><span id="product-sku-summary" hidden></span><span class="qa-badge" id="product-badge"></span></div>
+            <div class="detail-meta"><span id="product-sku-summary" hidden></span><span class="product-kind-badge" id="product-kind"></span><span class="qa-badge" id="product-badge"></span></div>
           </header>
         <div id="checklist-content" class="detail-body">
         <section class="card progress-card" aria-labelledby="missing-heading">
@@ -508,7 +508,7 @@
           <header class="detail-header">
             <a class="button detail-back" id="review-close" href="/?view=qa">← Back to QA queue</a>
             <h1 id="review-product" tabindex="-1"></h1>
-            <div class="detail-meta"><span id="review-sku" hidden></span><span class="qa-badge" id="review-badge"></span></div>
+            <div class="detail-meta"><span id="review-sku" hidden></span><span class="product-kind-badge" id="review-kind"></span><span class="qa-badge" id="review-badge"></span></div>
           </header>
     <form id="review-form" class="detail-body">
       <section class="card review-information" aria-label="Review details">
@@ -565,6 +565,20 @@
       </div>
     </main>
   </div>
+
+  <dialog id="new-product-kind-dialog" aria-labelledby="new-product-kind-heading">
+    <form id="new-product-kind-form">
+      <div class="qa-bulk-brand"><img src="/shelfrelay.svg" width="32" height="32" alt=""><span>ShelfRelay · Product management</span></div>
+      <h2 id="new-product-kind-heading">Add a new product</h2>
+      <p>Choose the type of product you are adding. ShelfRelay will prepare the relevant checklist.</p>
+      <fieldset class="product-kind-options"><legend class="sr-only">Product type</legend>
+        <label class="product-kind-option"><input type="radio" name="productKind" value="single" checked required><span class="kind-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10"/></svg></span><span><strong>Single Product</strong><small>One individual product, including products with colour or size variants.</small></span></label>
+        <label class="product-kind-option"><input type="radio" name="productKind" value="bundle" required><span class="kind-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5zM3 12l9 5 9-5M3 17l9 5 9-5"/></svg></span><span><strong>Bundled Product</strong><small>Multiple products sold together as a set, with additional bundle-specific QA checks.</small></span></label>
+      </fieldset>
+      <p id="new-product-kind-error" class="dialog-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button class="button" type="button" id="new-product-kind-cancel">Cancel</button><button class="button button-primary" type="submit" id="new-product-kind-submit">Create product</button></div>
+    </form>
+  </dialog>
 
   <dialog id="delete-dialog" aria-labelledby="delete-heading" aria-describedby="delete-description">
     <form method="dialog">
@@ -948,7 +962,7 @@ What’s included (if applicable):</pre>
 
   <template id="upload-row-template">
     <tr role="row">
-      <td role="cell" class="upload-name"><a class="product-name-link"></a><span class="row-sku" hidden></span></td>
+      <td role="cell" class="upload-name"><a class="product-name-link"></a><span class="row-sku" hidden></span><span class="row-product-kind product-kind-badge"></span></td>
       <td role="cell" data-label="Shopify Status" class="upload-shopify"><span class="shopify-badge"></span></td>
       <td role="cell" data-label="Uploaded By" class="upload-uploader"></td>
       <td role="cell" data-label="Review Progress" class="upload-review-progress">
@@ -965,7 +979,7 @@ What’s included (if applicable):</pre>
 
   <template id="qa-row-template">
     <tr role="row">
-      <td role="cell" class="qa-name"><div class="qa-product-select"><input class="qa-bulk-checkbox" type="checkbox" hidden><div class="qa-product-identity"><a class="product-name-link"></a><span class="row-sku" hidden></span></div></div></td>
+      <td role="cell" class="qa-name"><div class="qa-product-select"><input class="qa-bulk-checkbox" type="checkbox" hidden><div class="qa-product-identity"><a class="product-name-link"></a><span class="row-sku" hidden></span><span class="row-product-kind product-kind-badge"></span></div></div></td>
       <td role="cell" data-label="Uploaded by" class="qa-uploader"></td>
       <td role="cell" data-label="Shopify status"><span class="qa-shopify shopify-badge"></span></td>
       <td role="cell" data-label="Checklist">
