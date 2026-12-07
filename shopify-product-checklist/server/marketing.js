@@ -2,14 +2,16 @@ import { ProductError } from './products.js';
 import { canMarket } from './accounts.js';
 const stages = ['Backlog','In Progress','For Review','Approved','Scheduled','Published'];
 const types = ['Post','Product promotion','Paid campaign','Creative asset'];
-const fields = ['title','store','platform','scheduled','timezone','caption','asset','productId','assignee','objective','audience','priority','publishedUrl','notes','startDate','endDate','budget','spend','revenue','conversions','clicks','impressions'];
+const formats = ['Single Image','Carousel','Reel/Video','Article','EDM'];
+const pillars = ['Product Spotlights','Promotions','Product Education','Lifestyle/Inspiration','Customer Experience','Others'];
+const fields = ['title','format','pillar','store','platform','scheduled','timezone','caption','asset','productId','assignee','objective','audience','priority','publishedUrl','notes','startDate','endDate','budget','spend','revenue','conversions','clicks','impressions'];
 const text = (value, max = 4000) => typeof value === 'string' ? value.trim().slice(0,max) : '';
 // Operational briefing for authenticated teammates; omit campaign financials, creative details and private notes.
 export async function marketingDashboardSummary(request, db) {
   if (request.method !== 'GET') throw new ProductError('Method not allowed.',405);
   await db.prepare('CREATE TABLE IF NOT EXISTS shelfrelay_marketing (id TEXT PRIMARY KEY, record TEXT NOT NULL, updated_at INTEGER NOT NULL)').run();
   const rows = await db.prepare('SELECT record FROM shelfrelay_marketing ORDER BY updated_at DESC LIMIT 2000').all();
-  const keys = ['id','title','type','status','store','platform','scheduled','timezone','startDate','endDate','assignee','priority','updatedAt'];
+  const keys = ['id','title','type','format','pillar','status','store','platform','scheduled','timezone','startDate','endDate','assignee','priority','updatedAt'];
   return { records: rows.results.map(row => {const record=JSON.parse(row.record);return Object.fromEntries(keys.map(key=>[key,record[key]??'']));}) };
 }
 export function canDeleteMarketingRecord(viewer, record) {
@@ -38,7 +40,12 @@ export async function marketingRoute(request, db, viewer, readBody) {
     if (!result.meta.changes) throw new ProductError('This item changed. Refresh before deleting.',409);
     return { ok:true };
   }
-  if (!types.includes(input.type) || !stages.includes(input.status) || !text(input.title,180)) throw new ProductError('Choose a valid title, type and status.');
+  if (!types.includes(input.type) || !stages.includes(input.status) || !text(input.title,180)) throw new ProductError('Choose a valid title, workflow category and status.');
+  // Older clients may omit the new metadata; preserve it rather than erase it.
+  input.format ??= previous?.format ?? '';
+  input.pillar ??= previous?.pillar ?? '';
+  if (input.format !== '' && !formats.includes(input.format)) throw new ProductError('Choose a valid format.');
+  if (input.pillar !== '' && !pillars.includes(input.pillar)) throw new ProductError('Choose a valid content pillar.');
   if (['Approved','Scheduled','Published'].includes(input.status) && viewer.role !== 'admin') {
     if (!previous || !['Approved','Scheduled','Published'].includes(previous.status)) throw new ProductError('Administrator approval is required.',403);
     // Approved content cannot be modified by a non-admin without returning it for review.
