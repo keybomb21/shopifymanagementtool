@@ -2243,6 +2243,7 @@ if (accountMode) {
       showView(readRoute().view);
       refreshWorkspace();
       openNotifications({
+        accountId: viewer.id,
         request: (method, body, before = null) => workspaceRequest(workspaceToken, method, body,
           '/api/workspace/notifications?include=changelog' + (before === null ? '' : '&before=' + encodeURIComponent(before))),
         prepareChangelog: changelog.loadEntry,

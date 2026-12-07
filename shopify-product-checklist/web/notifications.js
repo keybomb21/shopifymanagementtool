@@ -9,7 +9,98 @@ const activity = {
 
 const cursorFor = item => item.createdAt + '.' + item.id;
 
-export function openNotifications({ request, prepareProduct, openProduct, prepareChangelog, openChangelog }) {
+// Device alerts are opt-in, account-specific, and contain no private product data.
+// A service worker displays native notifications on mobile browsers that require it.
+export function createDeviceAlerts(accountId, {onOpen, status, toggle}) {
+  const key = 'shelfrelay-device-alerts:' + accountId;
+  let enabled = false, baseline = null, registration = null, busy = false;
+  const supported = typeof Notification !== 'undefined' && typeof navigator !== 'undefined' && window.isSecureContext;
+  function read() { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } }
+  function write(value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } }
+  const saved = read();
+  enabled = saved?.enabled === true;
+  baseline = saved?.baseline ?? null;
+  function render(message) {
+    const allowed = supported && Notification.permission === 'granted';
+    toggle.disabled = busy || !supported || (Notification.permission === 'denied');
+    toggle.textContent = enabled && allowed ? 'Disable device alerts' : 'Enable device alerts';
+    status.textContent = message || (!supported ? 'This browser does not support device notifications.' :
+      Notification.permission === 'denied' ? 'Notifications are blocked. Allow them in your browser site settings.' :
+      enabled && allowed ? 'Device alerts enabled while ShelfRelay is open. Your operating system controls pop-up visibility.' :
+      'Enable pop-up alerts on this device while ShelfRelay is open.');
+  }
+  async function getRegistration() {
+    if (!registration && 'serviceWorker' in navigator) {
+      try {
+        const reg = await navigator.serviceWorker.register('/notification-sw.js', {scope:'/'});
+        if (reg.active) registration = reg;
+        else registration = await Promise.race([navigator.serviceWorker.ready, new Promise(resolve=>setTimeout(()=>resolve(null),3000))]);
+      } catch { /* desktop Notification fallback */ }
+    }
+    return registration;
+  }
+  async function show(count) {
+    const title = 'ShelfRelay';
+    const options = {body: count === 0 ? 'Device notifications are enabled.' : count === 1 ? 'You have a new workspace notification.' : 'You have '+count+' new workspace notifications.', icon:'/shelfrelay.svg', tag:'shelfrelay-new-alerts', renotify:true};
+    const reg = await getRegistration();
+    if (reg) {
+      try { await reg.showNotification(title,options);return; } catch { /* fallback */ }
+    }
+    try { const alert = new Notification(title,options);alert.onclick=()=>{window.focus();onOpen();alert.close();}; }
+    catch { render('Device pop-ups are unavailable in this browser. Your notifications remain in the inbox.'); }
+  }
+  function newest(items) {
+    return items.reduce((latest,item)=>{
+      const time=Number(item.createdAt),id=Number(item.id);
+      if(!Number.isSafeInteger(time)||!Number.isSafeInteger(id))return latest;
+      return !latest||time>latest[0]||(time===latest[0]&&id>latest[1])?[time,id]:latest;
+    },null);
+  }
+  function after(item,point) { return !point||item.createdAt>point[0]||(item.createdAt===point[0]&&item.id>point[1]); }
+  let latestItems=[];
+  async function ingest(items) {
+    latestItems=items;
+    if (!supported || !enabled || Notification.permission!=='granted') return;
+    const deliver = async()=>{
+      const current=read();
+      if(current?.enabled!==true)return;
+      const prior=current.baseline??baseline;
+      const next=newest(items);
+      if(!next)return;
+      if(prior&&!after({createdAt:next[0],id:next[1]},prior))return;
+      // Do not replay old inbox items on first enable or first visit.
+      const count=prior?items.filter(item=>!item.readAt&&after(item,prior)).length:0;
+      if(!write({enabled:true,baseline:next})) {render('Device alerts need browser storage to prevent duplicate notifications.');return;}
+      baseline=next;
+      if(count)await show(count);
+    };
+    try {
+      if(navigator.locks?.request)await navigator.locks.request(key,deliver);
+      else await deliver();
+    } catch { /* never interrupt inbox refresh */ }
+  }
+  toggle.addEventListener('click',async()=>{
+    if(!supported||busy)return;
+    if(enabled&&Notification.permission==='granted'){enabled=false;write({enabled:false,baseline});render();return;}
+    busy=true;render();
+    try{
+      const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
+      if(permission!=='granted'){render();return;}
+      baseline=newest(latestItems)||[Date.now(),Number.MAX_SAFE_INTEGER];
+      enabled=write({enabled:true,baseline});
+      if(!enabled){render('Enable browser storage before turning on device alerts.');return;}
+      await show(0);
+      render('Device alerts enabled. A test notification has been requested.');
+    }catch{render('Could not enable device alerts. Check your browser permissions.');}
+    finally{busy=false;render();}
+  });
+  window.addEventListener('storage',event=>{if(event.key===key){const value=read();enabled=value?.enabled===true;baseline=value?.baseline??null;render();}});
+  navigator.serviceWorker?.addEventListener('message',event=>{if(event.data?.type==='shelfrelay-open-notifications')onOpen();});
+  render();
+  return {ingest,isEnabled:()=>supported&&enabled&&Notification.permission==='granted'};
+}
+
+export function openNotifications({ request, prepareProduct, openProduct, prepareChangelog, openChangelog, accountId }) {
   const button = document.querySelector('#open-notifications');
   const badge = document.querySelector('#notification-unread');
   const dialog = document.querySelector('#notification-dialog');
@@ -27,6 +118,7 @@ export function openNotifications({ request, prepareProduct, openProduct, prepar
   let loading = null;
   let saving = false;
   let opening = false;
+  const deviceAlerts = createDeviceAlerts(accountId,{onOpen:()=>{if(!dialog.open)button.click();},status:document.querySelector('#device-alert-status'),toggle:document.querySelector('#device-alert-toggle')});
 
   function renderControls() {
     badge.hidden = unreadCount === 0;
@@ -96,6 +188,7 @@ export function openNotifications({ request, prepareProduct, openProduct, prepar
         unreadCount = data.unreadCount;
         items = incoming;
         ready = true;
+        if (!older) void deviceAlerts.ingest(data.items);
         if (changed) render();
       } catch (failure) {
         if (announceError || dialog.open) {
@@ -185,6 +278,6 @@ export function openNotifications({ request, prepareProduct, openProduct, prepar
     if (!document.hidden) refresh();
   });
   setInterval(() => {
-    if (!document.hidden) refresh();
-  }, 30000);
+    if (!document.hidden || deviceAlerts.isEnabled()) refresh();
+  }, 15000);
 }
