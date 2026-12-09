@@ -2059,3 +2059,5 @@ dialog::backdrop{backdrop-filter:none}
 @media(max-width:680px){.bundle-component-panel{padding:14px}.bundle-component-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.bundle-field:first-child{grid-column:1/-1}.bundle-component-checks label,.bundle-verify{min-height:44px}.bundle-actions button{flex:1;min-height:44px}.bundle-metrics>div{padding:9px}.bundle-metrics span{font-size:.69rem}}
 
 .device-alert-settings{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px;margin:12px 0;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.device-alert-settings>div{flex:1 1 210px;min-width:0}.device-alert-settings strong{font-size:.86rem;color:var(--forest)}#device-alert-status{font-size:.77rem;color:var(--muted);line-height:1.5;margin-top:4px}#device-alert-toggle{min-height:40px;font-size:.78rem}@media(max-width:540px){#device-alert-toggle{width:100%;min-height:44px}}
+
+.qa-badge[data-status="pending-upload"],.dash-pill[data-status="pending-upload"]{background:#eaf0fa;border-color:#c8d5e9;color:#3f5f8b}.dash-progress[data-status="pending-upload"]{accent-color:#7897bc}

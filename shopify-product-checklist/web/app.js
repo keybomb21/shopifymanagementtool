@@ -773,6 +773,9 @@ function renderActiveProduct({ preserveName = false } = {}) {
   }
   renderBundleEditor(product);
   renderChecklist();
+  const submitUpload = select('#submit-upload-qa');
+  submitUpload.hidden = product.qaStatus !== 'pending-upload';
+  submitUpload.disabled = !product.name.trim() || !checklistProgress(product).complete;
 }
 
 
@@ -1044,7 +1047,8 @@ function renderUploadTable() {
       info.setAttribute('aria-label', 'View rework notes for ' + name);
       row.querySelector('.upload-qa-controls').append(info);
     }
-    row.querySelector('.upload-qa-checked-by').textContent = product.qaStatus === 'pending'
+    row.querySelector('.upload-qa-checked-by').textContent = product.qaStatus === 'pending-upload'
+      ? 'Waiting for upload' : product.qaStatus === 'pending'
       ? 'Waiting for a member to review'
       : teamLabels[product.qaCheckedBy] ?? 'Not set';
     return row;
@@ -1234,7 +1238,7 @@ function renderQA() {
     (progress === 'all' || checklistProgress(product, true).complete === (progress === 'complete'))
   );
   const myQueue = matched.filter(product => isAssignedToMe(product) || isMyRework(product));
-  const counts = { all: matched.length, 'my-queue': myQueue.length, pending: 0, approved: 0, rework: 0, cancelled: 0 };
+  const counts = { all: matched.length, 'my-queue': myQueue.length, ...Object.fromEntries(Object.keys(qaLabels).map(status=>[status,0])) };
   for (const product of matched) counts[product.qaStatus] += 1;
   for (const button of qaFilters.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.filter === qaFilter));
@@ -1613,6 +1617,7 @@ nameInput.addEventListener('input', () => {
   const product = currentProduct();
   product.name = nameInput.value;
   productHeading.textContent = displayName(product);
+  select('#submit-upload-qa').disabled = !product.name.trim() || !checklistProgress(product).complete;
   renderProductList();
   savePersonal();
 });
@@ -1631,6 +1636,13 @@ async function saveSharedName() {
 }
 
 nameInput.addEventListener('blur', saveSharedName);
+select('#submit-upload-qa').addEventListener('click', async () => {
+  const product = currentProduct();
+  if (!product || product.qaStatus !== 'pending-upload') return;
+  const button = select('#submit-upload-qa');button.disabled=true;
+  try { await saveSharedName(); await commit({type:'submit-upload',id:product.id});setSaveStatus('Submitted for QA review.'); }
+  catch(error){setSaveStatus(error.message,{error:true});renderActiveProduct();}
+});
 
 for (const [field, type] of [[shopifyStatusSelect, 'shopify'], [uploaderSelect, 'uploader'], [storeSelect, 'store'],
   [skuInput, 'sku'], [shopifyUrlInput, 'shopify-url'], [templateSelect, 'template'], [assignQaSelect, 'assign-qa']]) {

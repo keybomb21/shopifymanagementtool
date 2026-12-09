@@ -12,7 +12,7 @@ export function summarizeDashboard(products,viewer,marketing=[],now=new Date()){
   const mine=named.filter(p=>isProductUploader(p,viewer,teamLabels));
   const pending=assigned.filter(p=>p.qaStatus==='pending');
   const rework=mine.filter(p=>p.qaStatus==='rework');
-  const incomplete=mine.filter(p=>!checklistProgress(p).complete);
+  const incomplete=mine.filter(p=>p.qaStatus==='pending-upload'||!checklistProgress(p).complete);
   const counts=(list,labels,key)=>Object.fromEntries(Object.keys(labels).map(k=>[k,list.filter(p=>p[key]===k).length]));
   const active=marketing.filter(r=>r.status!=='Published');
   const due=[],late=[];

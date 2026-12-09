@@ -125,7 +125,7 @@ export function normaliseShopifyUrl(value) {
 }
 
 export const shopifyLabels = { active: 'Active', draft: 'Draft', unlisted: 'Unlisted', archived: 'Archived' };
-export const qaLabels = { pending: 'Pending review', approved: 'Approved', rework: 'Rework', cancelled: 'Cancelled' };
+export const qaLabels = { 'pending-upload': 'Pending upload', pending: 'Pending QA Review', approved: 'Approved', rework: 'Rework', cancelled: 'Cancelled' };
 export const teamLabels = { romelie: 'Romelie', stan: 'Stan', mikey: 'Mikey' };
 export const storeLabels = {
   'garden-art': 'Garden Art',
@@ -198,7 +198,7 @@ export function normaliseProduct(product, labels = teamLabels) {
   const status = Object.hasOwn(qaLabels, product.qaStatus) ? product.qaStatus : 'pending';
   const comment = typeof product.qaComment === 'string' ? product.qaComment.slice(0, noteLimit) : '';
   const reasons = normaliseReasons(product.qaReasons);
-  if (!history.length && (status !== 'pending' || (!Array.isArray(product.qaHistory) && qaRevision))) {
+  if (!history.length && (!['pending','pending-upload'].includes(status) || (!Array.isArray(product.qaHistory) && qaRevision))) {
     history.push({ type: 'review', status, actor: person(product.qaReviewer || product.qaCheckedBy), at: 0, comment, reasons });
   }
 
@@ -235,7 +235,7 @@ export function normaliseProduct(product, labels = teamLabels) {
 
 export function newProduct(id = crypto.randomUUID(), productKind = 'single') {
   if (!Object.hasOwn(productKindLabels, productKind)) throw new ProductError('Choose Single Product or Bundled Product.');
-  return normaliseProduct({ id, name: '', productKind });
+  return normaliseProduct({ id, name: '', productKind, qaStatus: 'pending-upload' });
 }
 
 export class ProductError extends Error {
@@ -286,6 +286,11 @@ export function changeProduct(product, action, labels = teamLabels) {
       if (!Object.hasOwn(templates, action.value)) break;
       if (product.template === action.value) return product;
       return { ...product, template: action.value, qaRevision: product.qaRevision + 1 };
+    case 'submit-upload': {
+      if (product.qaStatus !== 'pending-upload') throw new ProductError('Only products pending upload can be submitted for QA.',409);
+      if (!product.name.trim() || !checklistProgress(product).complete) throw new ProductError('Enter a product name and complete the upload checklist before submitting for QA.');
+      return { ...product, qaStatus: 'pending', qaRevision: product.qaRevision + 1 };
+    }
     case 'assign-qa':
       if (action.value !== '' && !Object.hasOwn(labels, action.value)) break;
       return { ...product, qaAssignee: action.value };
@@ -386,7 +391,7 @@ export function changeProduct(product, action, labels = teamLabels) {
         qaStatus: action.status,
         qaComment: action.status === 'rework' ? comment : product.qaComment,
         qaReasons: action.status === 'rework' ? reasons : product.qaReasons,
-        qaReviewer: action.status === 'pending'
+        qaReviewer: ['pending','pending-upload'].includes(action.status)
           ? product.qaReviewer
           : Object.hasOwn(labels, action.reviewer) ? action.reviewer : '',
         qaRevision: product.qaRevision + 1
